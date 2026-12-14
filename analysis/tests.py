@@ -482,6 +482,7 @@ class PipelineSecurityAndAPITests(TestCase):
             'property="og:url" content="https://generosetta.binarybase.systems',
             'property="og:title"',
             'property="og:description"',
+            'property="og:logo" content="https://generosetta.binarybase.systems/static/img/favicon-192x192.png"',
             'property="og:image" content="https://generosetta.binarybase.systems/static/',
             'property="og:image:secure_url" content="https://generosetta.binarybase.systems/static/',
             'property="og:image:type" content="image/png"',

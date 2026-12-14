@@ -100,6 +100,7 @@ def build_og_meta(request, route_key: str | None = None, overrides: dict | None 
     path = getattr(request, "path", "/") or "/"
     canonical_url = f"{CANONICAL_ORIGIN}{path}"
     image_url = f"{CANONICAL_ORIGIN}{static(base['image_static'])}"
+    logo_url = f"{CANONICAL_ORIGIN}{static('img/favicon-192x192.png')}"
 
     return {
         "title": base["title"],
@@ -110,6 +111,7 @@ def build_og_meta(request, route_key: str | None = None, overrides: dict | None 
         "locale": "en_US",
         "domain": "generosetta.binarybase.systems",
         "url": canonical_url,
+        "logo_url": logo_url,
         "image_url": image_url,
         "image_type": "image/png",
         "image_width": "1200",
