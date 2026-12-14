@@ -22,6 +22,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
+from core.context_processors import build_og_meta
+
 from .models import AnalysisProject, AnalysisResult
 from .serializers import (
     AnalysisInputSerializer,
@@ -139,12 +141,37 @@ def project_detail_page(request, project_id):
             .order_by("-created_at")[:6]
         )
 
+    result = getattr(project, "result", None)
+    details = []
+    if result:
+        if result.gene_symbol:
+            details.append(result.gene_symbol)
+        if result.organism:
+            details.append(result.organism)
+        if result.uniprot_id:
+            details.append(f"UniProt {result.uniprot_id}")
+    detail_suffix = f" ({', '.join(details)})" if details else ""
+    project_og_meta = build_og_meta(
+        request,
+        route_key="project_detail",
+        overrides={
+            "title": f"{project.title} | GeneRosetta",
+            "og_title": f"{project.title}{detail_suffix} | GeneRosetta",
+            "description": (
+                f"GeneRosetta bioinformatics dossier for {project.title}{detail_suffix}: "
+                "3D structure modeling, InterPro domains, QuickGO ontologies, HPA tissue expression, and variant annotations."
+            ),
+            "image_alt": f"GeneRosetta Analysis Dossier for {project.title}.",
+        },
+    )
+
     return render(
         request,
         "index.html",
         {
             "recent_projects": recent_projects,
             "preload_project_id": str(project.id),
+            "og_meta": project_og_meta,
         },
     )
 

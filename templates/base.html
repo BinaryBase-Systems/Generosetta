@@ -5,16 +5,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <title>{% block title %}GeneRosetta | BinaryBase Systems Bioinformatics Workbench{% endblock %}</title>
-    <meta name="description" content="Open-sourced by BinaryBase Systems. Species-agnostic bioinformatics workbench turning DNA, RNA, protein sequences, VCFs, and variants into 3D structures, domain tracks, QuickGO ontologies, Human Protein Atlas expression, and AlphaGenome regulatory insights.">
-    <link rel="canonical" href="https://generosetta.binarybase.systems{{ request.path }}">
-    <meta property="og:site_name" content="GeneRosetta by BinaryBase Systems">
-    <meta property="og:url" content="https://generosetta.binarybase.systems{{ request.path }}">
-    <meta property="og:title" content="GeneRosetta: From Raw Sequence to Biological Story">
-    <meta property="og:description" content="Open-sourced by BinaryBase Systems. Automated ORF finding, reference-aligned variant calling, AlphaFold/ESMFold 3D visualization, QuickGO, Human Protein Atlas, Ensembl VEP, ClinVar, gnomAD, InterPro, STRING, and AlphaGenome.">
-    <meta property="og:type" content="website">
-    <meta property="og:image" content="https://generosetta.binarybase.systems{% static 'img/favicon-192x192.png' %}">
-    <meta name="twitter:card" content="summary">
+    <title>{% block title %}{{ og_meta.title }}{% endblock %}</title>
+    <meta name="description" content="{{ og_meta.description }}">
+    <meta name="author" content="BinaryBase Systems">
+    <meta name="theme-color" content="#040712">
+    <link rel="canonical" href="{{ og_meta.url }}">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="{{ og_meta.og_type }}">
+    <meta property="og:site_name" content="{{ og_meta.site_name }}">
+    <meta property="og:locale" content="{{ og_meta.locale }}">
+    <meta property="og:url" content="{{ og_meta.url }}">
+    <meta property="og:title" content="{{ og_meta.og_title }}">
+    <meta property="og:description" content="{{ og_meta.description }}">
+    <meta property="og:image" content="{{ og_meta.image_url }}">
+    <meta property="og:image:secure_url" content="{{ og_meta.image_url }}">
+    <meta property="og:image:type" content="{{ og_meta.image_type }}">
+    <meta property="og:image:width" content="{{ og_meta.image_width }}">
+    <meta property="og:image:height" content="{{ og_meta.image_height }}">
+    <meta property="og:image:alt" content="{{ og_meta.image_alt }}">
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="{{ og_meta.twitter_card }}">
+    <meta name="twitter:domain" content="{{ og_meta.domain }}">
+    <meta name="twitter:url" content="{{ og_meta.url }}">
+    <meta name="twitter:title" content="{{ og_meta.og_title }}">
+    <meta name="twitter:description" content="{{ og_meta.description }}">
+    <meta name="twitter:image" content="{{ og_meta.image_url }}">
+    <meta name="twitter:image:alt" content="{{ og_meta.image_alt }}">
+
+    <!-- Favicons -->
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="{% static 'img/generosetta-logo.svg' %}" type="image/svg+xml">
     <link rel="icon" href="{% static 'img/favicon-32x32.png' %}" type="image/png" sizes="32x32">

@@ -16,6 +16,9 @@ def robots_txt(request):
     content = (
         "User-agent: *\n"
         "Allow: /\n"
+        "Allow: /api/docs/\n"
+        "Allow: /accounts/login/\n"
+        "Allow: /accounts/signup/\n"
         "Disallow: /admin/\n"
         "Disallow: /api/\n"
         "Disallow: /accounts/\n"

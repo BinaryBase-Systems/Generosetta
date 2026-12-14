@@ -463,3 +463,69 @@ class PipelineSecurityAndAPITests(TestCase):
         sess["guest_project_ids"] = [str(proj.id)]
         sess.save()
         self.assertEqual(guest_client.get(reverse("status", args=[proj.id])).status_code, 200)
+
+    def test_complete_opengraph_and_twitter_metadata_across_routes(self):
+        client = Client()
+        routes = [
+            ("/", "img/og/home.png", "From Raw Sequence to Biological Story"),
+            ("/docs/", "img/og/docs.png", "Docs &amp; Field Guide"),
+            ("/api/docs/", "img/og/api-docs.png", "Interactive REST API"),
+            ("/accounts/login/", "img/og/login.png", "Sign In to GeneRosetta"),
+            ("/accounts/signup/", "img/og/signup.png", "Create Your GeneRosetta Research Workspace"),
+        ]
+        required_tags = (
+            '<meta name="description"',
+            '<link rel="canonical"',
+            'property="og:type" content="website"',
+            'property="og:site_name" content="GeneRosetta"',
+            'property="og:locale" content="en_US"',
+            'property="og:url" content="https://generosetta.binarybase.systems',
+            'property="og:title"',
+            'property="og:description"',
+            'property="og:image" content="https://generosetta.binarybase.systems/static/',
+            'property="og:image:secure_url" content="https://generosetta.binarybase.systems/static/',
+            'property="og:image:type" content="image/png"',
+            'property="og:image:width" content="1200"',
+            'property="og:image:height" content="630"',
+            'property="og:image:alt"',
+            'name="twitter:card" content="summary_large_image"',
+            'name="twitter:domain" content="generosetta.binarybase.systems"',
+            'name="twitter:url" content="https://generosetta.binarybase.systems',
+            'name="twitter:title"',
+            'name="twitter:description"',
+            'name="twitter:image" content="https://generosetta.binarybase.systems/static/',
+            'name="twitter:image:alt"',
+        )
+        for path, expected_img, expected_title in routes:
+            resp = client.get(path)
+            self.assertEqual(resp.status_code, 200, f"Route {path} failed")
+            html = resp.content.decode("utf-8")
+            self.assertIn(expected_img, html, f"Missing Satori image {expected_img} on {path}")
+            self.assertIn(expected_title, html, f"Missing title snippet {expected_title} on {path}")
+            for tag in required_tags:
+                self.assertIn(tag, html, f"Missing {tag} on {path}")
+            self.assertNotIn("—", html, f"Unexpected em-dash found on {path}")
+
+        # Public shared project dossier gets dynamic per-project OG title & description
+        pub_proj = AnalysisProject.objects.create(
+            user=self.user_a,
+            title="TP53 R248Q Dossier",
+            input_type="TEXT",
+            sequence_type="DNA",
+            input_sequence="ATGGCCCTGTGGATGCGCCTCCTGCCCCTG",
+            status="COMPLETED",
+            is_public=True,
+        )
+        AnalysisResult.objects.create(
+            project=pub_proj,
+            organism="Homo sapiens",
+            gene_symbol="TP53",
+            uniprot_id="P04637",
+            report={"text": "ok", "data": {}},
+        )
+        pub_resp = client.get(reverse("project_detail", args=[pub_proj.id]))
+        self.assertEqual(pub_resp.status_code, 200)
+        pub_html = pub_resp.content.decode("utf-8")
+        self.assertIn("TP53 R248Q Dossier", pub_html)
+        self.assertIn("img/og/projects.png", pub_html)
+        self.assertIn('property="og:image:width" content="1200"', pub_html)

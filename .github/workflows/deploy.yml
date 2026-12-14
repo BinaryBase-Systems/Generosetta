@@ -139,6 +139,7 @@ jobs:
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
 
             docker compose pull
+            docker tag "ghcr.io/${GITHUB_REPOSITORY}:${IMAGE_TAG}" "ghcr.io/${GITHUB_REPOSITORY}:latest"
             # Ensure existing static_volume is writable by non-root appuser before collectstatic
             docker compose run --rm --user root web chown -R appuser:appgroup /app/staticfiles
             # Run migrations & collectstatic BEFORE cycling live app containers
@@ -149,7 +150,7 @@ jobs:
             # Restart Nginx so updated nginx/conf.d/default.conf and new web container IP take effect immediately
             docker compose restart nginx
 
-            # Post-deploy health & favicon verification (up to 30s for Gunicorn workers to boot)
+            # Post-deploy health, favicon & Satori OG image verification (up to 30s for Gunicorn workers to boot)
             HEALTH_OK=0
             for i in $(seq 1 15); do
               if curl -fsS http://127.0.0.1:8001/api/health/ >/dev/null 2>&1; then
@@ -165,3 +166,6 @@ jobs:
             curl -fsS http://127.0.0.1:8001/api/health/
             curl -fsS -o /dev/null http://127.0.0.1:8001/favicon.ico
             curl -fsS -o /dev/null http://127.0.0.1:8001/static/img/generosetta-logo.svg
+            curl -fsS -o /dev/null http://127.0.0.1:8001/static/img/og/home.png
+            curl -fsS -o /dev/null http://127.0.0.1:8001/static/img/og/docs.png
+            curl -fsS -o /dev/null http://127.0.0.1:8001/static/img/og/api-docs.png

@@ -1,7 +1,10 @@
 .git
 .gitignore
 .env
+.venv
 __pycache__
 venv
 staticfiles
 nginx
+node_modules
+scripts/og/node_modules

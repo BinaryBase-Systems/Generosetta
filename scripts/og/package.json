@@ -1,0 +1,15 @@
+{
+  "name": "generosetta-og-generator",
+  "private": true,
+  "type": "module",
+  "description": "Satori-powered OpenGraph card generator for GeneRosetta (BinaryBase Systems)",
+  "scripts": {
+    "build": "node generate_og.mjs"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.2.5",
+    "@fontsource/jetbrains-mono": "^5.2.5",
+    "@resvg/resvg-js": "^2.6.2",
+    "satori": "^0.12.2"
+  }
+}

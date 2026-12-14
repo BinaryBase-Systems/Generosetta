@@ -15,7 +15,7 @@ x-app-env: &app-env
   SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-True}
   GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
   GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
-  NCBI_EMAIL: ${NCBI_EMAIL:-generosetta@example.org}
+  NCBI_EMAIL: ${NCBI_EMAIL:-hello@binarybase.systems}
   NCBI_API_KEY: ${NCBI_API_KEY:-}
   ALPHAGENOME_API_KEY: ${ALPHAGENOME_API_KEY:-}
 
@@ -37,6 +37,11 @@ services:
     image: ghcr.io/${GITHUB_REPOSITORY}:${IMAGE_TAG:-latest}
     command: celery -A config worker --loglevel=info --concurrency=4 --max-tasks-per-child=100
     environment: *app-env
+    healthcheck:
+      test: ["CMD", "python", "-c", "assert b'celery' in open('/proc/1/cmdline', 'rb').read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     depends_on:
       db:
         condition: service_healthy

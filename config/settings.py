@@ -235,7 +235,7 @@ CELERY_TASK_EAGER_PROPAGATES = TESTING
 
 
 # External Bioinformatics APIs
-NCBI_EMAIL = os.getenv("NCBI_EMAIL", "generosetta@example.org").strip()
+NCBI_EMAIL = os.getenv("NCBI_EMAIL", "hello@binarybase.systems").strip()
 NCBI_API_KEY = os.getenv("NCBI_API_KEY", "").strip()
 ALPHAGENOME_API_KEY = os.getenv("ALPHAGENOME_API_KEY", "").strip()
 

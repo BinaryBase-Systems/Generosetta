@@ -1,0 +1,66 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    {% block head %}
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>{{ og_meta.title|default:"Interactive REST API (Swagger) | GeneRosetta" }}</title>
+    <meta name="description" content="{{ og_meta.description }}">
+    <meta name="author" content="BinaryBase Systems">
+    <meta name="theme-color" content="#040712">
+    <link rel="canonical" href="{{ og_meta.url }}">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="{{ og_meta.og_type }}">
+    <meta property="og:site_name" content="{{ og_meta.site_name }}">
+    <meta property="og:locale" content="{{ og_meta.locale }}">
+    <meta property="og:url" content="{{ og_meta.url }}">
+    <meta property="og:title" content="{{ og_meta.og_title }}">
+    <meta property="og:description" content="{{ og_meta.description }}">
+    <meta property="og:image" content="{{ og_meta.image_url }}">
+    <meta property="og:image:secure_url" content="{{ og_meta.image_url }}">
+    <meta property="og:image:type" content="{{ og_meta.image_type }}">
+    <meta property="og:image:width" content="{{ og_meta.image_width }}">
+    <meta property="og:image:height" content="{{ og_meta.image_height }}">
+    <meta property="og:image:alt" content="{{ og_meta.image_alt }}">
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="{{ og_meta.twitter_card }}">
+    <meta name="twitter:domain" content="{{ og_meta.domain }}">
+    <meta name="twitter:url" content="{{ og_meta.url }}">
+    <meta name="twitter:title" content="{{ og_meta.og_title }}">
+    <meta name="twitter:description" content="{{ og_meta.description }}">
+    <meta name="twitter:image" content="{{ og_meta.image_url }}">
+    <meta name="twitter:image:alt" content="{{ og_meta.image_alt }}">
+
+    <!-- Favicons -->
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="{% static 'img/generosetta-logo.svg' %}" type="image/svg+xml">
+    <link rel="icon" href="{% static 'img/favicon-32x32.png' %}" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" sizes="180x180" href="{% static 'img/apple-touch-icon.png' %}">
+
+    <link rel="stylesheet" href="{{ swagger_ui_css }}">
+    <style>
+      html { box-sizing: border-box; overflow-y: scroll; }
+      *, *:after, *:before { box-sizing: inherit; }
+      body { background: #fafafa; margin: 0; }
+    </style>
+    {% endblock head %}
+  </head>
+  <body>
+    {% block body %}
+    <div id="swagger-ui"></div>
+    <script src="{{ swagger_ui_bundle }}"></script>
+    <script src="{{ swagger_ui_standalone }}"></script>
+    {% if script_url %}
+    <script src="{{ script_url }}"></script>
+    {% else %}
+    <script>
+    {% include template_name_js %}
+    </script>
+    {% endif %}
+    {% endblock %}
+  </body>
+</html>
