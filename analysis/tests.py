@@ -412,6 +412,26 @@ class PipelineSecurityAndAPITests(TestCase):
         self.assertEqual(client.get(reverse("api-docs")).status_code, 200)
         self.assertEqual(client.get(reverse("robots_txt")).status_code, 200)
 
+        docs_resp = client.get(reverse("docs"))
+        self.assertEqual(docs_resp.status_code, 200)
+        html = docs_resp.content.decode("utf-8")
+        for anchor in (
+            'id="what-is-generosetta"',
+            'id="quickstart"',
+            'id="supported-inputs"',
+            'id="how-it-works"',
+            'id="reading-your-results"',
+            'id="accounts-and-privacy"',
+            'id="rest-api"',
+            'id="data-sources"',
+        ):
+            self.assertIn(anchor, html)
+        self.assertIn("/api/docs/", html)
+        self.assertIn("https://binarybase.systems", html)
+        self.assertIn("EcoRI", html)
+        self.assertIn("15/hour", html)
+        self.assertNotIn("—", html)
+
     def test_guest_session_authorization(self):
         proj = AnalysisProject.objects.create(
             user=None,

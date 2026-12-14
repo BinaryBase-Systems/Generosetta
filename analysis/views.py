@@ -4,6 +4,7 @@ import json
 import logging
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -28,6 +29,7 @@ from .serializers import (
     ProjectUpdateSerializer,
 )
 from .services.ingest import IngestService
+from .services.translation import COMMON_RESTRICTION_ENZYMES
 from .tasks import run_analysis_pipeline
 
 logger = logging.getLogger(__name__)
@@ -143,6 +145,22 @@ def project_detail_page(request, project_id):
         {
             "recent_projects": recent_projects,
             "preload_project_id": str(project.id),
+        },
+    )
+
+
+def docs_page(request):
+    """Friendly platform guide, biological field reference, and API entry hub."""
+    throttle_rates = getattr(settings, "REST_FRAMEWORK", {}).get("DEFAULT_THROTTLE_RATES", {})
+    restriction_enzymes = [
+        {"name": name, "motif": motif} for name, motif in COMMON_RESTRICTION_ENZYMES.items()
+    ]
+    return render(
+        request,
+        "docs.html",
+        {
+            "restriction_enzymes": restriction_enzymes,
+            "throttle_rates": throttle_rates,
         },
     )
 

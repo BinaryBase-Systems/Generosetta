@@ -237,3 +237,47 @@ progress.gr-progress::-moz-progress-bar {
   background: linear-gradient(90deg, #3b82f6, #10b981);
   border-radius: 9999px;
 }
+
+/* Navbar current-page indicator (non-color underline for WCAG 1.4.1) */
+.gr-nav-link {
+  position: relative;
+  padding-block: 0.25rem;
+}
+.gr-nav-link[aria-current="page"] {
+  color: #38bdf8;
+  font-weight: 600;
+}
+.gr-nav-link[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -0.25rem 0;
+  border-block-end: 2px solid #38bdf8;
+}
+
+/* Docs Scrollspy Sidebar (Modern CSS scroll-target-group + IntersectionObserver fallback) */
+.gr-docs-toc {
+  scroll-target-group: auto;
+}
+.gr-docs-toc a {
+  display: block;
+  padding: 0.45rem 0.75rem;
+  border-inline-start: 2px solid #1e293b;
+  border-radius: 0 0.4rem 0.4rem 0;
+  color: #94a3b8;
+  font-size: 0.84rem;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.gr-docs-toc a:hover {
+  color: #e2e8f0;
+  border-inline-start-color: #475569;
+}
+.gr-docs-toc a:is(:target-current, .target-current) {
+  color: #38bdf8;
+  border-inline-start-color: #38bdf8;
+  background-color: rgba(56, 189, 248, 0.08);
+  font-weight: 600;
+}
+.gr-doc-section {
+  scroll-margin-top: 5.5rem;
+}
+

@@ -1,0 +1,547 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Docs &amp; Field Guide | GeneRosetta{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto space-y-6">
+
+    <!-- Hero Banner -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-8 shadow-2xl space-y-5">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-950/70 border border-sky-500/40 text-sky-300 font-medium">
+                Documentation &amp; Field Guide
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-slate-300">
+                Open-sourced by
+                <a href="https://binarybase.systems" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-semibold">BinaryBase Systems</a>
+            </span>
+        </div>
+
+        <div class="max-w-3xl space-y-2.5">
+            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                How to Use <span class="bg-clip-text text-transparent bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-400">GeneRosetta</span>
+            </h1>
+            <p class="text-slate-300 text-sm sm:text-base leading-relaxed">
+                Think of GeneRosetta as a Rosetta Stone for genomes. Paste a raw sequence, upload a FASTA or VCF file, or type a gene symbol, and the platform translates cryptic biological notation into interactive 3D protein structures, domain maps, expression profiles, and readable scientific briefs.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap gap-3 pt-1">
+            <a href="{% url 'home' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-emerald-600 hover:from-sky-500 hover:to-emerald-500 text-white text-sm font-semibold shadow-lg shadow-sky-600/20 transition">
+                Launch Workbench
+            </a>
+            <a href="{% url 'api-docs' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-sm font-semibold transition">
+                Open Interactive API Reference (Swagger) &rarr;
+            </a>
+        </div>
+    </section>
+
+    <!-- Mobile / Tablet Collapsible Jump-to-Section Menu -->
+    <details class="lg:hidden bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <summary class="cursor-pointer font-semibold text-sm text-sky-300 flex items-center justify-between select-none">
+            <span>Table of Contents</span>
+            <span class="text-xs text-slate-400">Jump to section</span>
+        </summary>
+        <nav aria-label="Mobile documentation sections" class="mt-3 pt-3 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm">
+            <a href="#what-is-generosetta" class="py-1.5 px-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-sky-300">1. What is GeneRosetta?</a>
+            <a href="#quickstart" class="py-1.5 px-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-sky-300">2. Quickstart &amp; Presets</a>
+            <a href="#supported-inputs" class="py-1.5 px-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-sky-300">3. Supported Inputs &amp; Options</a>
+            <a href="#how-it-works" class="py-1.5 px-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-sky-300">4. How the Pipeline Works</a>
+            <a href="#reading-your-results" class="py-1.5 px-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-sky-300">5. Reading Your Results</a>
+            <a href="#accounts-and-privacy" class="py-1.5 px-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-sky-300">6. Guest Mode &amp; Privacy</a>
+            <a href="#rest-api" class="py-1.5 px-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-sky-300">7. REST API &amp; Rate Limits</a>
+            <a href="#data-sources" class="py-1.5 px-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-sky-300">8. Data Sources &amp; Terms</a>
+        </nav>
+    </details>
+
+    <!-- Main 2-Column Documentation Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-8 items-start">
+
+        <!-- Desktop Sticky Scrollspy Sidebar -->
+        <aside class="hidden lg:block sticky top-24 space-y-5">
+            <nav aria-label="On this page" class="gr-docs-toc space-y-1">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-3 mb-2">On this page</p>
+                <a href="#what-is-generosetta">1. What is GeneRosetta?</a>
+                <a href="#quickstart">2. Quickstart &amp; Presets</a>
+                <a href="#supported-inputs">3. Supported Inputs &amp; Options</a>
+                <a href="#how-it-works">4. How the Pipeline Works</a>
+                <a href="#reading-your-results">5. Reading Your Results</a>
+                <a href="#accounts-and-privacy">6. Guest Mode &amp; Privacy</a>
+                <a href="#rest-api">7. REST API &amp; Rate Limits</a>
+                <a href="#data-sources">8. Data Sources &amp; Terms</a>
+            </nav>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2.5">
+                <p class="text-xs font-semibold text-slate-200">Building a pipeline?</p>
+                <p class="text-xs text-slate-400 leading-relaxed">Test live requests and inspect OpenAPI schemas directly in Swagger UI.</p>
+                <a href="{% url 'api-docs' %}" class="block text-center px-3 py-2 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-semibold transition">
+                    Swagger API Reference &rarr;
+                </a>
+            </div>
+        </aside>
+
+        <!-- Grounded Documentation Sections -->
+        <div class="space-y-8 min-w-0">
+
+            <!-- 1. What is GeneRosetta? -->
+            <section id="what-is-generosetta" tabindex="-1" class="gr-doc-section bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 space-y-4">
+                <h2 class="text-xl sm:text-2xl font-bold text-white">1. What is GeneRosetta?</h2>
+                <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
+                    Understanding a single gene or mutation normally means hopping across NCBI BLAST, UniProt, Ensembl VEP, ClinVar, gnomAD, InterPro, QuickGO, Human Protein Atlas, STRING, AlphaFold DB, and AlphaGenome in ten separate browser tabs. GeneRosetta brings those public scientific databases together behind one clean workbench.
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-sky-300">Species-Agnostic</p>
+                        <p class="text-xs text-slate-400 leading-relaxed">Works for human clinical variants as well as bacterial, viral, yeast, and model-organism genes.</p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-emerald-300">Deterministic Physics</p>
+                        <p class="text-xs text-slate-400 leading-relaxed">Computes reproducible biophysical deltas, 3D burial, and structured reports directly from real API data with no fabricated claims.</p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-purple-300">Two Reading Levels</p>
+                        <p class="text-xs text-slate-400 leading-relaxed">Toggle any result between a Plain-English Story for quick clarity and a Technical Bioinformatician Brief packed with scores and IDs.</p>
+                    </div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-200/90 leading-relaxed">
+                    <strong>Research Use Only:</strong> GeneRosetta is an open-source research and educational platform by <a href="https://binarybase.systems" target="_blank" rel="noopener noreferrer" class="underline text-amber-100">BinaryBase Systems</a> (MIT License). Its reports and AlphaGenome predictions describe molecular mechanisms and public database annotations, not clinical diagnoses or medical advice.
+                </div>
+            </section>
+
+            <!-- 2. Quickstart & Built-in Presets -->
+            <section id="quickstart" tabindex="-1" class="gr-doc-section bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 space-y-4">
+                <h2 class="text-xl sm:text-2xl font-bold text-white">2. Quickstart &amp; Built-in Presets</h2>
+                <p class="text-sm text-slate-300 leading-relaxed">
+                    You do not need an account or a prepared dataset to explore GeneRosetta. On the <a href="{% url 'home' %}" class="text-sky-400 hover:underline">Workbench</a>, click any of the six built-in preset buttons right above the input box, then press <strong>Launch Multi-Omics Analysis</strong>.
+                </p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <p class="font-semibold text-sky-300">Human TP53 p.R248Q</p>
+                        <p class="text-slate-400">Classic human hotspot missense shorthand. Fires UniProt, ClinVar, gnomAD, QuickGO, Human Protein Atlas, InterPro, STRING, AlphaFold DB, and AlphaGenome Atlas links.</p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <p class="font-semibold text-purple-300">Genomic SNV chr17:7674220:C&gt;T</p>
+                        <p class="text-slate-400">GRCh38 genomic coordinate resolved via Ensembl VEP with AlphaMissense, SIFT, PolyPhen, ClinVar, gnomAD allele frequency, and AlphaGenome track links.</p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <p class="font-semibold text-fuchsia-300">Regulatory Variant chr9:128225994:G&gt;A</p>
+                        <p class="text-slate-400">Focused on non-coding regulatory exploration with K562 biosample filtering in the AlphaGenome Atlas and Ref vs. Alt RNA-seq / splicing tracks.</p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <p class="font-semibold text-emerald-300">Human Insulin (INS)</p>
+                        <p class="text-slate-400">Instant gene-symbol lookup (skips BLAST) to show full multi-omics context, pancreatic tissue expression, and AlphaFold 3D structure.</p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <p class="font-semibold text-amber-300">Mutated INS FASTA (R89C Auto-Call)</p>
+                        <p class="text-slate-400">Raw DNA coding sequence with a single-base mutation. Demonstrates 6-frame ORF translation and automatic mutation calling by aligning against canonical UniProt Swiss-Prot.</p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <p class="font-semibold text-cyan-300">E. coli LacZ (P00722)</p>
+                        <p class="text-slate-400">Non-human bacterial UniProt accession demonstrating the Universal Functional strategy (UniProt, QuickGO, InterPro, STRING, and AlphaFold DB).</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. Supported Inputs & Options -->
+            <section id="supported-inputs" tabindex="-1" class="gr-doc-section bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 space-y-5">
+                <h2 class="text-xl sm:text-2xl font-bold text-white">3. Supported Inputs &amp; Options</h2>
+                <p class="text-sm text-slate-300 leading-relaxed">
+                    Leave the modality selector on <strong>Auto-Detect</strong> for almost everything, or choose an explicit mode if your input is short or ambiguous. You can paste text OR drag-and-drop a UTF-8 file (not both at once).
+                </p>
+
+                <div class="overflow-x-auto border border-slate-800 rounded-xl">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-950 text-slate-400 uppercase border-b border-slate-800">
+                            <tr>
+                                <th class="px-4 py-3">Modality</th>
+                                <th class="px-4 py-3">Accepted Formats / Examples</th>
+                                <th class="px-4 py-3">Rules &amp; Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                            <tr>
+                                <td class="px-4 py-3 font-semibold text-sky-300 whitespace-nowrap">DNA / FASTA</td>
+                                <td class="px-4 py-3 font-mono"><code>&gt;seq1</code> + <code>ATGGCC...</code> or <code>.fasta/.fa/.fna/.fas/.seq/.txt</code></td>
+                                <td class="px-4 py-3">Minimum 15 nucleotides. FASTA headers are stripped and used as the project title; IUPAC ambiguity bases are accepted.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-3 font-semibold text-sky-300 whitespace-nowrap">RNA</td>
+                                <td class="px-4 py-3 font-mono"><code>AUGGCCCUGUGG...</code></td>
+                                <td class="px-4 py-3">Minimum 15 nucleotides. Uracil (<code>U</code>) is normalized to thymine (<code>T</code>) for BLAST and ORF translation while preserving RNA metadata.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-3 font-semibold text-sky-300 whitespace-nowrap">Protein</td>
+                                <td class="px-4 py-3 font-mono"><code>MEEPQSDPSVEP...</code> or <code>.faa</code></td>
+                                <td class="px-4 py-3">Minimum 8 amino acids. Skips translation and runs Swiss-Prot <code>blastp</code>, ProtParam, alignment, and 3D structure resolution directly.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-3 font-semibold text-purple-300 whitespace-nowrap">VCF &amp; Variants</td>
+                                <td class="px-4 py-3 font-mono"><code>.vcf</code>, <code>chr17:7674220:C&gt;T</code>, <code>rs28934576</code>, <code>NM_000546.6:c.743G&gt;A</code>, <code>TP53 p.R248Q</code></td>
+                                <td class="px-4 py-3">VCF uploads parse up to 25 variant rows; the primary variant gets the full multi-omics dossier and up to 6 variants appear in the batch VEP summary table.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-3 font-semibold text-emerald-300 whitespace-nowrap">Gene / Accession</td>
+                                <td class="px-4 py-3 font-mono"><code>TP53</code>, <code>INS</code>, <code>P04637</code>, <code>ENSG00000141510</code>, <code>NM_000546.6</code></td>
+                                <td class="px-4 py-3">Instant lookup via UniProt and Ensembl with zero BLAST wait time.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2 text-xs text-slate-300">
+                    <p class="font-semibold text-slate-200">Size Limits &amp; Advanced Options</p>
+                    <ul class="list-disc ml-5 space-y-1 text-slate-400">
+                        <li><strong>Payload Cap:</strong> Up to <strong>250 KB</strong> for both uploaded files and pasted text (focused on gene-level and clinical callset speed rather than whole genomes).</li>
+                        <li><strong>Human Reference Build:</strong> Choose <code>GRCh38</code> (default) or <code>GRCh37</code> for Ensembl VEP and gnomAD queries.</li>
+                        <li><strong>Translation Genetic Code:</strong> Auto-selected by organism, or override manually to Standard (Table 1), Bacterial/Archaeal (Table 11), or Vertebrate Mitochondrial (Table 2).</li>
+                        <li><strong>Target Tissue / Cell Line:</strong> Optional biosample hint (for example <code>K562</code>, <code>Liver</code>, <code>Brain</code>) applied to AlphaGenome Atlas filters.</li>
+                        <li><strong>Bypass Cache:</strong> Check this box in Advanced Options to force fresh upstream API lookups instead of reusing a cached SHA-256 sequence result.</li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- 4. How the Pipeline Works -->
+            <section id="how-it-works" tabindex="-1" class="gr-doc-section bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 space-y-4">
+                <h2 class="text-xl sm:text-2xl font-bold text-white">4. How the Pipeline Works</h2>
+                <p class="text-sm text-slate-300 leading-relaxed">
+                    Every submission runs asynchronously in Celery with live stage-by-stage progress updates (0% to 100%) so your browser never freezes.
+                </p>
+
+                <ol class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <li class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <span class="font-mono text-sky-400 font-bold">STEP 1 · INGEST &amp; CACHE CHECK</span>
+                        <p class="text-slate-300">Validates syntax, strips FASTA headers or position numbers, classifies the input modality, and computes a SHA-256 hash. Repeat submissions return instantly from cache unless bypassed.</p>
+                    </li>
+                    <li class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <span class="font-mono text-sky-400 font-bold">STEP 2 · SMART ROUTING PATH</span>
+                        <p class="text-slate-300">Variants resolve immediately via Ensembl VEP; gene/accession IDs resolve via UniProt/Ensembl; raw DNA/RNA/protein runs NCBI BLAST (<code>E &lt;= 1e-3</code>) + Entrez taxonomy lookup.</p>
+                    </li>
+                    <li class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <span class="font-mono text-sky-400 font-bold">STEP 3 · 6-FRAME ORF &amp; AUTO-MUTATION CALLING</span>
+                        <p class="text-slate-300">DNA inputs scan all 6 reading frames with the organism's genetic code, then align the translated protein against the canonical UniProt Swiss-Prot sequence (BLOSUM62) to automatically detect missense, nonsense, and indel variants.</p>
+                    </li>
+                    <li class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <span class="font-mono text-sky-400 font-bold">STEP 4 · BIO-ROUTER &amp; CONCURRENT ENRICHMENT</span>
+                        <p class="text-slate-300">Routes to <strong>HumanMultiOmics</strong> (TaxID 9606), <strong>UniversalFunctional</strong> (microbes &amp; model organisms), or <strong>DeNovoBiophysics</strong> (synthetic/novel), querying up to 9 external databases in parallel with fault isolation.</p>
+                    </li>
+                    <li class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <span class="font-mono text-sky-400 font-bold">STEP 5 · 3D STRUCTURE &amp; RESIDUE BURIAL</span>
+                        <p class="text-slate-300">Resolves 3D coordinates via the waterfall (AlphaFold DB v4 &rarr; RCSB PDB &rarr; ESMFold) and computes 10 Å C-alpha neighbor density and local pLDDT around each mutated site.</p>
+                    </li>
+                    <li class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
+                        <span class="font-mono text-sky-400 font-bold">STEP 6 · DUAL-MODE REPORT SYNTHESIS</span>
+                        <p class="text-slate-300">Composes both the Plain-English Biological Story and Technical Bioinformatician Brief with full database provenance stamps.</p>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- 5. Reading Your Results (Tab-by-Tab Field Guide) -->
+            <section id="reading-your-results" tabindex="-1" class="gr-doc-section bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 space-y-6">
+                <div class="space-y-2">
+                    <h2 class="text-xl sm:text-2xl font-bold text-white">5. Reading Your Results (Tab-by-Tab Field Guide)</h2>
+                    <p class="text-sm text-slate-300 leading-relaxed">
+                        Once an analysis finishes, a top <strong>KPI Strip</strong> highlights six quick numbers (Organism, Gene &amp; Constraint, ClinVar, AlphaMissense, 3D Confidence, and Detected Variants), followed by seven focused tabs. Here is what each tab means in plain English.
+                    </p>
+                </div>
+
+                <!-- 5.1 Overview -->
+                <div class="border-t border-slate-800 pt-4 space-y-2">
+                    <h3 class="text-base font-bold text-sky-300">5.1 Overview Tab</h3>
+                    <p class="text-sm text-slate-300 leading-relaxed">
+                        Shows the synthesized summary of your sequence or variant. Use the top switch to flip between <strong>Plain-English Story</strong> (clear narrative of biological role, tissue location, and mutation mechanism) and <strong>Technical Bioinformatician Brief</strong> (condensed IDs, E-values, LOEUF, BLOSUM62, and GO counts). Provenance pills show exactly which databases answered, total runtime, and whether a cached result was reused.
+                    </p>
+                </div>
+
+                <!-- 5.2 3D Structure & Domains -->
+                <div class="border-t border-slate-800 pt-4 space-y-3">
+                    <h3 class="text-base font-bold text-sky-300">5.2 3D Structure &amp; Domains Tab</h3>
+                    <p class="text-sm text-slate-300 leading-relaxed">
+                        GeneRosetta resolves structures in three tiers: first <strong>AlphaFold DB v4</strong> (instant, full-length with exact UniProt residue numbering), next an experimental <strong>RCSB PDB</strong> crystal/cryo-EM structure if available, and finally de novo <strong>Meta ESMFold</strong> (for novel, viral, or synthetic proteins up to 400 residues).
+                    </p>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2.5 text-xs">
+                        <p class="font-semibold text-slate-200">How to read pLDDT Confidence colors (0 to 100 scale)</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-300">
+                            <div class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#0053D6] shrink-0"></span><span><strong>Very High (&ge; 90):</strong> Reliable atomic backbone and side-chain geometry.</span></div>
+                            <div class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#65CBF3] shrink-0"></span><span><strong>Confident (70 to 90):</strong> Well-modeled fold; trustworthy backbone position.</span></div>
+                            <div class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#FFDB13] shrink-0"></span><span><strong>Low (50 to 70):</strong> Flexible loop or cautious structural confidence.</span></div>
+                            <div class="flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#FF7D45] shrink-0"></span><span><strong>Very Low (&lt; 50):</strong> Often an intrinsically disordered region (IDR).</span></div>
+                        </div>
+                        <p class="text-slate-400 pt-1">
+                            <strong>1D &rarr; 3D Sync:</strong> Click any InterPro domain bar (or chip below the track) to highlight and zoom into that functional domain on the 3D model. Click a red mutation lollipop pin (or <strong>Zoom Mutation</strong>) to focus on the mutated side chain and neighboring contacts within 5 Å. You can switch color modes (pLDDT, Secondary Structure, Rainbow, Hydrophobicity), rendering styles (Cartoon, Surface, Stick, Spacefill), toggle spin, capture a PNG, or download the raw <code>.pdb</code>.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 5.3 Variants & AlphaGenome -->
+                <div class="border-t border-slate-800 pt-4 space-y-3">
+                    <h3 class="text-base font-bold text-sky-300">5.3 Variants &amp; AlphaGenome Tab</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-300">
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                            <p class="font-bold text-fuchsia-300">AlphaGenome (Research Use Only)</p>
+                            <p class="text-slate-400 leading-relaxed">Deep-links human genomic variants and loci directly into the AlphaGenome Atlas (RNA-seq expression, DNase chromatin accessibility, ChIP-TF binding, and Splice Junction Sashimi Ref vs. Alt tracks). When an optional <code>ALPHAGENOME_API_KEY</code> is configured on the server, live Variant Impact (AVI) scores also appear inline.</p>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                            <p class="font-bold text-sky-300">Ensembl VEP &amp; AlphaMissense</p>
+                            <p class="text-slate-400 leading-relaxed">Reports the molecular consequence (such as <code>missense_variant</code> or <code>stop_gained</code>) on the MANE Select or Canonical transcript, along with SIFT, PolyPhen-2, and <strong>AlphaMissense</strong> pathogenicity scores (0 = benign to 1 = likely pathogenic).</p>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                            <p class="font-bold text-rose-300">NCBI ClinVar Review Stars (0 to 4)</p>
+                            <p class="text-slate-400 leading-relaxed">Shows reported clinical classifications alongside confidence stars: <strong>4</strong> = practice guideline, <strong>3</strong> = expert panel reviewed, <strong>2</strong> = multiple submitters agreeing, <strong>1</strong> = single submitter or conflicting interpretations, <strong>0</strong> = no assertion criteria.</p>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                            <p class="font-bold text-emerald-300">gnomAD Constraint &amp; Rarity</p>
+                            <p class="text-slate-400 leading-relaxed"><strong>LOEUF</strong> measures how strongly natural selection removes loss-of-function variants from a gene: <code>&lt; 0.35</code> strongly intolerant, <code>0.35 to 0.6</code> moderately constrained, <code>&ge; 0.6</code> tolerant. <strong>pLI</strong> near 1.0 also flags high LoF intolerance. Variant AF shows how common or ultra-rare an allele is across human populations.</p>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                            <p class="font-bold text-amber-300">Substitution Biophysics &amp; 3D Burial</p>
+                            <p class="text-slate-400 leading-relaxed">Measures mass change (Da), charge shift at pH 7.4, Kyte-Doolittle hydropathy delta, evolutionary <strong>BLOSUM62</strong> score (negative = unusual swap), and <strong>Grantham distance</strong> (&le;50 Conservative, 51-100 Moderately Conservative, 101-150 Moderately Radical, &gt;150 Radical), plus Proline/Glycine/Cysteine alerts and 3D C-alpha burial within 10 Å (&ge;18 neighbors = Deeply Buried Core, 12-17 = Partially Buried, &lt;12 = Solvent-Exposed Surface).</p>
+                        </div>
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                            <p class="font-bold text-cyan-300">Pairwise Alignment Diff</p>
+                            <p class="text-slate-400 leading-relaxed">For uploaded DNA/protein sequences, shows color-coded reference vs. query alignment blocks highlighting exact substitutions in rose and gaps in amber.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5.4 Function & QuickGO -->
+                <div class="border-t border-slate-800 pt-4 space-y-2">
+                    <h3 class="text-base font-bold text-sky-300">5.4 Function &amp; QuickGO Tab</h3>
+                    <p class="text-sm text-slate-300 leading-relaxed">
+                        Combines <strong>UniProtKB</strong> (prioritizing curated Swiss-Prot entries for biochemical function, catalytic reactions, active/binding site coordinates, and disease links) with <strong>EMBL-EBI QuickGO</strong> Gene Ontology annotations grouped into <strong>Biological Process</strong>, <strong>Molecular Function</strong>, and <strong>Cellular Component</strong>. Green evidence pills (<code>EXP</code>, <code>IDA</code>, <code>IMP</code>, <code>IPI</code>) indicate direct experimental laboratory evidence prioritized over electronic predictions.
+                    </p>
+                </div>
+
+                <!-- 5.5 Tissue Atlas (HPA) -->
+                <div class="border-t border-slate-800 pt-4 space-y-2">
+                    <h3 class="text-base font-bold text-sky-300">5.5 Tissue Atlas (Human Protein Atlas) Tab</h3>
+                    <p class="text-sm text-slate-300 leading-relaxed">
+                        Available for <em>Homo sapiens</em> genes. Shows <strong>Subcellular Spatial Localization</strong> (main and additional cellular organelles), top consensus <strong>RNA expression (nTPM)</strong>, <strong>RNA-protein verification reliability</strong>, and normal human tissue <strong>Immunohistochemistry (IHC)</strong> staining intensity bars (High = emerald, Medium = sky blue, Low = amber, Not detected = slate).
+                    </p>
+                </div>
+
+                <!-- 5.6 STRING & Biophysics -->
+                <div class="border-t border-slate-800 pt-4 space-y-3">
+                    <h3 class="text-base font-bold text-sky-300">5.6 STRING &amp; Biophysics Tab</h3>
+                    <p class="text-sm text-slate-300 leading-relaxed">
+                        Displays three complementary views:
+                    </p>
+                    <ul class="list-disc ml-5 space-y-1.5 text-xs sm:text-sm text-slate-300">
+                        <li><strong>STRING Interaction Network:</strong> Species-specific (TaxID-enforced) high-confidence protein-protein interaction partners (<code>combined score &ge; 0.700</code>) plotted as a radial SVG network alongside Experimental, Database, and Textmining evidence scores.</li>
+                        <li><strong>Whole-Protein ProtParam Profile:</strong> Amino acid length, molecular weight (kDa), theoretical isoelectric point (<code>pI</code>), net charge at pH 7.4, GRAVY hydropathy (positive = hydrophobic, negative = hydrophilic), Instability Index (<code>&lt; 40</code> predicts a stable protein in vitro), aromaticity, 280 nm molar extinction coefficient, and helix/turn/sheet propensities.</li>
+                        <li><strong>DNA Metrics, 6-Frame ORF &amp; Cloning Restriction Map:</strong> Nucleotide length, GC%, CpG observed/expected ratio, best ORF coordinates and warnings (such as low ORF coverage suggesting genomic introns), plus cut-site positions for <strong>{{ restriction_enzymes|length }} common cloning enzymes</strong>:</li>
+                    </ul>
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                        {% for enz in restriction_enzymes %}
+                        <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 font-mono text-[11px] text-slate-300">
+                            <strong class="text-amber-300">{{ enz.name }}</strong> {{ enz.motif }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- 5.7 Exports -->
+                <div class="border-t border-slate-800 pt-4 space-y-2">
+                    <h3 class="text-base font-bold text-sky-300">5.7 Exports &amp; API Tab</h3>
+                    <p class="text-sm text-slate-300 leading-relaxed">
+                        Download any completed analysis in five publication and pipeline-ready formats: full machine-readable <strong>JSON</strong> (<code>.json</code>), combined Plain + Technical <strong>Markdown Report</strong> (<code>.md</code>), atomic <strong>3D Structure</strong> (<code>.pdb</code>), translated <strong>FASTA</strong> (<code>.fasta</code>), and a tabular <strong>Variants CSV</strong> (<code>.csv</code>).
+                    </p>
+                </div>
+            </section>
+
+            <!-- 6. Guest Mode, Accounts & Privacy -->
+            <section id="accounts-and-privacy" tabindex="-1" class="gr-doc-section bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 space-y-4">
+                <h2 class="text-xl sm:text-2xl font-bold text-white">6. Guest Mode, Accounts &amp; Privacy</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                        <p class="font-bold text-emerald-300">Frictionless Guest Mode</p>
+                        <p class="text-slate-400 leading-relaxed">Run analyses immediately without signing up. Up to 25 guest projects stay tied privately to your browser session and <strong>automatically transfer to your account</strong> if you sign in or register later.</p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                        <p class="font-bold text-sky-300">Researcher Accounts</p>
+                        <p class="text-slate-400 leading-relaxed">Sign in with Email &amp; Password or Google OAuth to unlock your searchable <a href="{% url 'projects_dashboard' %}" class="text-sky-400 hover:underline">My Projects</a> dashboard, rename or delete jobs, and manage your REST API token.</p>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                        <p class="font-bold text-purple-300">Private by Default</p>
+                        <p class="text-slate-400 leading-relaxed">Every project is strictly private to its owner (or creating guest session). Toggle <strong>Public Link</strong> on any result header when you want a read-only <code>/projects/&lt;uuid&gt;/</code> permalink for collaborators or papers.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 7. Programmatic REST API & Rate Limits -->
+            <section id="rest-api" tabindex="-1" class="gr-doc-section bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-bold text-white">7. Programmatic REST API &amp; Rate Limits</h2>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-1">Plug GeneRosetta directly into Jupyter notebooks, Python scripts, Nextflow, or Snakemake.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <a href="{% url 'api-docs' %}" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition">
+                            Open Swagger UI (/api/docs/) &rarr;
+                        </a>
+                        <a href="{% url 'api-schema' %}" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">
+                            OpenAPI YAML
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Endpoints Reference Table -->
+                <div class="overflow-x-auto border border-slate-800 rounded-xl">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-950 text-slate-400 uppercase border-b border-slate-800">
+                            <tr>
+                                <th class="px-4 py-3">Method &amp; Endpoint</th>
+                                <th class="px-4 py-3">Purpose</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-emerald-300 whitespace-nowrap">POST /api/analyze/</td>
+                                <td class="px-4 py-2.5">Submit JSON (<code>raw_text</code>) or multipart file upload (<code>sequence_file</code>); returns project UUID.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-sky-300 whitespace-nowrap">GET /api/status/{id}/</td>
+                                <td class="px-4 py-2.5">Poll stage &amp; progress percentage; returns full dossier JSON and 3D PDB once <code>COMPLETED</code>.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-sky-300 whitespace-nowrap">GET /api/projects/</td>
+                                <td class="px-4 py-2.5">List your recent projects (authenticated account or active guest session).</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">GET / PATCH / DELETE /api/projects/{id}/</td>
+                                <td class="px-4 py-2.5">Read metadata, rename <code>title</code>, toggle <code>is_public</code>, or delete a project.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-sky-300 whitespace-nowrap">GET /api/projects/{id}/export/{fmt}/</td>
+                                <td class="px-4 py-2.5">Download artifacts in <code>json</code>, <code>md</code>, <code>pdb</code>, <code>fasta</code>, or <code>csv</code> format.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-purple-300 whitespace-nowrap">GET / POST /api/token/</td>
+                                <td class="px-4 py-2.5">Retrieve or rotate your personal <code>Authorization: Token &lt;key&gt;</code> credential (signed-in users).</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-slate-300 whitespace-nowrap">GET /api/health/</td>
+                                <td class="px-4 py-2.5">Verifies live database and cache connectivity.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Code Snippets -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="space-y-1.5 min-w-0">
+                        <p class="text-xs font-semibold text-slate-400">Python Example</p>
+                        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs font-mono text-sky-300 overflow-x-auto">import requests
+
+headers = {"Authorization": "Token &lt;YOUR_TOKEN&gt;"}
+r = requests.post(
+    "https://generosetta.binarybase.systems/api/analyze/",
+    headers=headers,
+    json={"raw_text": "TP53 p.R248Q", "input_mode": "variant"},
+)
+pid = r.json()["id"]
+dossier = requests.get(
+    f"https://generosetta.binarybase.systems/api/status/{pid}/",
+    headers=headers,
+).json()</pre>
+                    </div>
+                    <div class="space-y-1.5 min-w-0">
+                        <p class="text-xs font-semibold text-slate-400">cURL Example</p>
+                        <pre class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs font-mono text-emerald-300 overflow-x-auto">curl -X POST \
+  "https://generosetta.binarybase.systems/api/analyze/" \
+  -H "Authorization: Token &lt;YOUR_TOKEN&gt;" \
+  -F "sequence_file=@variants.vcf" \
+  -F "genome_build=GRCh38"</pre>
+                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs text-slate-400 space-y-1 mt-2">
+                            <p class="font-semibold text-slate-200">Default Rate Limits</p>
+                            <p>Submissions (<code>/api/analyze/</code>): <strong>{{ throttle_rates.analyze_anon|default:"15/hour" }}</strong> (Guest) · <strong>{{ throttle_rates.analyze_user|default:"90/hour" }}</strong> (Signed In)</p>
+                            <p>General API reads: <strong>{{ throttle_rates.anon|default:"120/hour" }}</strong> (Guest) · <strong>{{ throttle_rates.user|default:"600/hour" }}</strong> (Signed In)</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 8. Data Sources, Terms & Attribution -->
+            <section id="data-sources" tabindex="-1" class="gr-doc-section bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-7 space-y-4">
+                <h2 class="text-xl sm:text-2xl font-bold text-white">8. Data Sources, Terms &amp; Attribution</h2>
+                <p class="text-sm text-slate-300 leading-relaxed">
+                    GeneRosetta queries public scientific resources live with polite retry/caching policies. Please review each upstream database's license and terms before redistributing data or publishing results.
+                </p>
+
+                <div class="overflow-x-auto border border-slate-800 rounded-xl">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-950 text-slate-400 uppercase border-b border-slate-800">
+                            <tr>
+                                <th class="px-4 py-3">Database / Service</th>
+                                <th class="px-4 py-3">Role in GeneRosetta</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://blast.ncbi.nlm.nih.gov/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">NCBI BLAST &amp; Entrez</a></td><td class="px-4 py-2.5">Sequence organism identification, TaxID resolution, and gene lookup</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://www.uniprot.org/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">UniProtKB (Swiss-Prot)</a></td><td class="px-4 py-2.5">Canonical reference sequences, curated function, active/binding sites, cross-references</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://www.ebi.ac.uk/QuickGO/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">EMBL-EBI QuickGO</a></td><td class="px-4 py-2.5">Experimental-prioritized Gene Ontology terms (BP, MF, CC) and ECO codes</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://www.proteinatlas.org/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">Human Protein Atlas</a></td><td class="px-4 py-2.5">Subcellular spatial localization, normal-tissue IHC staining, consensus RNA expression</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://rest.ensembl.org/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">Ensembl REST &amp; VEP</a></td><td class="px-4 py-2.5">GRCh38/GRCh37 gene models, MANE Select transcripts, AlphaMissense, SIFT, PolyPhen</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://www.ncbi.nlm.nih.gov/clinvar/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">NCBI ClinVar</a></td><td class="px-4 py-2.5">Germline variant clinical significance, review stars, and condition traits</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://gnomad.broadinstitute.org/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">gnomAD</a></td><td class="px-4 py-2.5">Human gene LoF constraint (pLI, LOEUF) and population allele frequencies</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://www.ebi.ac.uk/interpro/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">EMBL-EBI InterPro</a></td><td class="px-4 py-2.5">Functional protein domains and conserved sites for 1D-to-3D mapping</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://string-db.org/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">STRING</a></td><td class="px-4 py-2.5">Species-aware high-confidence protein-protein interaction networks</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://alphafold.ebi.ac.uk/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">AlphaFold DB, RCSB PDB &amp; ESMFold</a></td><td class="px-4 py-2.5">3-tier 3D protein coordinate resolution and pLDDT confidence scores</td></tr>
+                            <tr><td class="px-4 py-2.5 font-semibold"><a href="https://deepmind.google.com/science/alphagenome/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">Google DeepMind AlphaGenome</a></td><td class="px-4 py-2.5">Research-use-only regulatory &amp; splicing Atlas links and optional live AVI scoring</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <p class="text-xs text-slate-400 pt-1">
+                    GeneRosetta is open-sourced under the MIT License by <a href="https://binarybase.systems" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-semibold">BinaryBase Systems</a>. Source code and issue tracking live on <a href="https://github.com/BinaryBase-Systems/Generosetta" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">GitHub</a>.
+                </p>
+            </section>
+
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(() => {
+  const tocLinks = Array.from(document.querySelectorAll('.gr-docs-toc a'));
+  const sections = Array.from(document.querySelectorAll('.gr-doc-section'));
+  if (!tocLinks.length || !sections.length) return;
+
+  if (typeof CSS !== 'undefined' && CSS.supports && CSS.supports('scroll-target-group: auto')) {
+    const syncAriaCurrent = () => {
+      const current = document.querySelector('.gr-docs-toc a:target-current');
+      tocLinks.forEach((link) => {
+        link.setAttribute('aria-current', link === current ? 'true' : 'false');
+      });
+    };
+    syncAriaCurrent();
+    document.addEventListener('scrollend', syncAriaCurrent);
+    window.addEventListener('hashchange', () => requestAnimationFrame(syncAriaCurrent));
+    tocLinks.forEach((link) => {
+      link.addEventListener('click', () => {
+        tocLinks.forEach((l) => l.setAttribute('aria-current', l === link ? 'true' : 'false'));
+      });
+    });
+  } else {
+    const setActive = (id) => {
+      tocLinks.forEach((link) => {
+        const active = link.getAttribute('href') === `#${id}`;
+        link.classList.toggle('target-current', active);
+        link.setAttribute('aria-current', active ? 'true' : 'false');
+      });
+    };
+    setActive(sections[0].id);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((e) => e.isIntersecting);
+        if (visible) setActive(visible.target.id);
+      },
+      { rootMargin: '-20% 0px -65% 0px', threshold: 0 }
+    );
+    sections.forEach((sec) => observer.observe(sec));
+  }
+})();
+</script>
+{% endblock %}
