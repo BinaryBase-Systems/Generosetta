@@ -142,6 +142,7 @@ class EnsemblClient:
         chrom = str(top.get("seq_region_name", ""))
         start = top.get("start")
         allele_str = top.get("allele_string", "")
+        vep_strand = top.get("strand")
         resolved_variant_str = ""
         ref_allele = ""
         alt_allele = ""
@@ -150,6 +151,12 @@ class EnsemblClient:
             ref_allele = parts[0]
             alt_allele = parts[1] if len(parts) > 1 else ""
             if ref_allele != "-" and alt_allele and alt_allele != "-":
+                # Ensembl VEP HGVS lookups on minus-strand transcripts return reverse-strand alleles;
+                # normalize to canonical GRCh38 forward (+) strand for AlphaGenome & gnomAD.
+                if vep_strand == -1:
+                    comp = str.maketrans("ACGTNacgtn", "TGCANtgcan")
+                    ref_allele = ref_allele.translate(comp)[::-1]
+                    alt_allele = alt_allele.translate(comp)[::-1]
                 c_pref = chrom if chrom.startswith("chr") else f"chr{chrom}"
                 resolved_variant_str = f"{c_pref}:{start}:{ref_allele}>{alt_allele}"
 

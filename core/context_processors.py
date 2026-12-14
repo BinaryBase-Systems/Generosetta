@@ -62,6 +62,17 @@ ROUTE_OG_META = {
         "image_alt": "Create your free open-source GeneRosetta Research Workspace by BinaryBase Systems.",
         "og_type": "website",
     },
+    "account_reset_password": {
+        "title": "Password Reset Unavailable | GeneRosetta",
+        "og_title": "Password Reset Unavailable | GeneRosetta",
+        "description": (
+            "Automated password-reset emails are not enabled on this GeneRosetta instance. "
+            "Continue with Google Sign-In or Guest Mode with no account required."
+        ),
+        "image_static": "img/og/login.png",
+        "image_alt": "Sign In to GeneRosetta via Google OAuth2 or Guest Mode.",
+        "og_type": "website",
+    },
     "projects_dashboard": {
         "title": "Research Workspace | GeneRosetta",
         "og_title": "GeneRosetta Research Workspace & Saved Analyses",

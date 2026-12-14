@@ -316,10 +316,12 @@ class PipelineSecurityAndAPITests(TestCase):
     @patch.object(QuickGOClient, "fetch_go_annotations")
     @patch.object(ClinVarClient, "fetch_variant_data")
     @patch.object(UniProtClient, "fetch_protein_data")
+    @patch.object(EnsemblClient, "run_vep")
     @patch.object(EnsemblClient, "lookup_gene")
     def test_end_to_end_human_variant_pipeline_and_exports(
         self,
         mock_ens,
+        mock_vep,
         mock_up,
         mock_cv,
         mock_qgo,
@@ -329,6 +331,7 @@ class PipelineSecurityAndAPITests(TestCase):
         mock_str,
         mock_struct,
     ):
+        mock_vep.return_value = None
         mock_ens.return_value = {
             "ensembl_id": "ENSG00000141510",
             "gene_symbol": "TP53",
@@ -530,3 +533,53 @@ class PipelineSecurityAndAPITests(TestCase):
         self.assertIn("TP53 R248Q Dossier", pub_html)
         self.assertIn("img/og/projects.png", pub_html)
         self.assertIn('property="og:image:width" content="1200"', pub_html)
+
+    def test_pubmed_cleaner_minus_strand_vep_avi_meta_and_password_reset_page(self):
+        from analysis.engine.integrations.alphagenome import AVI_FEATURE_META
+        from analysis.engine.integrations.ensembl import EnsemblClient
+        from analysis.engine.integrations.uniprot import clean_uniprot_citations
+
+        raw_fn = (
+            "Acts as a tumor suppressor (PubMed:11025664, PubMed:12524540). "
+            "Induces apoptosis (PubMed:11025664, PubMed:17317671)."
+        )
+        cleaned, pmids = clean_uniprot_citations(raw_fn)
+        self.assertNotIn("PubMed:", cleaned)
+        self.assertEqual(cleaned, "Acts as a tumor suppressor. Induces apoptosis.")
+        self.assertEqual(pmids, ["11025664", "12524540", "17317671"])
+
+        self.assertEqual(len(AVI_FEATURE_META), 18)
+
+        # Minus-strand Ensembl VEP HGVS result normalizes to GRCh38 forward (+) strand
+        with patch("analysis.engine.integrations.ensembl.cached_get_json") as mock_vep:
+            mock_vep.return_value = [
+                {
+                    "input": "TP53:p.Arg248Gln",
+                    "seq_region_name": "17",
+                    "start": 7674220,
+                    "strand": -1,
+                    "allele_string": "G/A",
+                    "most_severe_consequence": "missense_variant",
+                    "transcript_consequences": [
+                        {
+                            "gene_symbol": "TP53",
+                            "gene_id": "ENSG00000141510",
+                            "canonical": 1,
+                            "amino_acids": "R/Q",
+                            "protein_start": 248,
+                        }
+                    ],
+                }
+            ]
+            vep = EnsemblClient.run_vep({"hgvs": "TP53:p.Arg248Gln"})
+            self.assertEqual(vep["resolved_variant_str"], "chr17:7674220:C>T")
+
+        # Password reset page clearly states SMTP is disabled and offers Guest Mode / Google
+        client = Client()
+        reset_resp = client.get(reverse("account_reset_password"))
+        self.assertEqual(reset_resp.status_code, 200)
+        reset_html = reset_resp.content.decode("utf-8")
+        self.assertIn("Password Reset Emails Are Disabled", reset_html)
+        self.assertIn("Continue as Guest", reset_html)
+        self.assertIn("hello@binarybase.systems", reset_html)
+        self.assertNotIn("—", reset_html)

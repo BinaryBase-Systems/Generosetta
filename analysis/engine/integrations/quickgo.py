@@ -51,7 +51,7 @@ class QuickGOClient:
             cache_prefix="quickgo_exp",
         )
         results = (data or {}).get("results") or []
-        evidence_scope = "Experimental"
+        evidence_scope = "Wet-Lab Experimental"
 
         # 2. Fallback to all curated/electronic annotations if experimental list is sparse
         if len(results) < 3:
@@ -64,7 +64,7 @@ class QuickGOClient:
             broad_results = (broad_data or {}).get("results") or []
             if broad_results:
                 results = broad_results
-                evidence_scope = "Experimental + Curated"
+                evidence_scope = "Wet-Lab + Curated"
 
         if not results:
             return {

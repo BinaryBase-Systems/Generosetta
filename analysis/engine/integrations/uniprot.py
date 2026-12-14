@@ -1,9 +1,35 @@
 import logging
+import re
 from typing import Any
 
 from analysis.engine.http_client import cached_get_json
 
 logger = logging.getLogger(__name__)
+
+_PUBMED_ID_RE = re.compile(r"PubMed:(\d+)")
+_PUBMED_PAREN_RE = re.compile(
+    r"\s*\((?:(?:PubMed:\d+|By similarity|Probable|Potential)(?:,\s*|;\s*)?)+\)"
+)
+
+
+def clean_uniprot_citations(text: str) -> tuple[str, list[str]]:
+    """
+    Extracts deduplicated PubMed IDs from UniProt narrative text and removes
+    repetitive inline `(PubMed:12345, PubMed:67890, ...)` citation walls.
+    """
+    if not text:
+        return "", []
+    seen: list[str] = []
+    for pmid in _PUBMED_ID_RE.findall(text):
+        if pmid not in seen:
+            seen.append(pmid)
+    cleaned = _PUBMED_PAREN_RE.sub(
+        lambda m: "" if "PubMed:" in m.group(0) else m.group(0),
+        text,
+    )
+    cleaned = re.sub(r"\s+([.,;:])", r"\1", cleaned)
+    cleaned = " ".join(cleaned.split()).strip()
+    return cleaned, seen
 
 
 class UniProtClient:
@@ -93,6 +119,7 @@ class UniProtClient:
 
         comments = entry.get("comments") or []
         function_text = ""
+        pubmed_ids: list[str] = []
         catalytic_activities: list[str] = []
         subcellular_locations: list[str] = []
         diseases: list[dict[str, str]] = []
@@ -102,7 +129,11 @@ class UniProtClient:
             if ctype == "FUNCTION" and not function_text:
                 texts = c.get("texts") or []
                 if texts:
-                    function_text = texts[0].get("value", "")
+                    raw_fn = texts[0].get("value", "")
+                    function_text, fn_pmids = clean_uniprot_citations(raw_fn)
+                    for pid in fn_pmids:
+                        if pid not in pubmed_ids:
+                            pubmed_ids.append(pid)
             elif ctype == "CATALYTIC ACTIVITY":
                 rxn = c.get("reaction", {}).get("name")
                 if rxn:
@@ -115,11 +146,15 @@ class UniProtClient:
             elif ctype == "DISEASE":
                 dis = c.get("disease") or {}
                 if dis.get("diseaseId"):
+                    clean_desc, dis_pmids = clean_uniprot_citations(dis.get("description") or "")
+                    for pid in dis_pmids:
+                        if pid not in pubmed_ids:
+                            pubmed_ids.append(pid)
                     diseases.append(
                         {
                             "name": dis.get("diseaseId", ""),
                             "acronym": dis.get("acronym", ""),
-                            "description": (dis.get("description") or "")[:240],
+                            "description": clean_desc[:240],
                         }
                     )
 
@@ -186,6 +221,7 @@ class UniProtClient:
             "length": seq_obj.get("length") or len(canonical_sequence),
             "canonical_sequence": canonical_sequence,
             "function": function_text or "Function description unavailable in UniProt.",
+            "pubmed_ids": pubmed_ids[:30],
             "catalytic_activities": catalytic_activities[:4],
             "subcellular_locations": subcellular_locations[:8],
             "diseases": diseases[:6],

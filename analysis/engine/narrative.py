@@ -10,9 +10,22 @@ class NarrativeComposer:
     """
 
     @staticmethod
+    def _strip_pubmed_inline(text: str) -> str:
+        """Removes repetitive inline UniProt (PubMed:12345, PubMed:67890) parenthetical blocks."""
+        if not text:
+            return ""
+        cleaned = re.sub(
+            r"\s*\((?:(?:PubMed:\d+|By similarity|Probable|Potential)(?:,\s*|;\s*)?)+\)",
+            lambda m: "" if "PubMed:" in m.group(0) else m.group(0),
+            text,
+        )
+        cleaned = re.sub(r"\s+([.,;:])", r"\1", cleaned)
+        return " ".join(cleaned.split()).strip()
+
+    @staticmethod
     def _first_sentences(text: str, count: int = 2) -> str:
         """Splits sentences safely without breaking on e.g., i.e., EC 2.7.11.1, or p.Arg248Gln."""
-        cleaned = " ".join((text or "").split())
+        cleaned = NarrativeComposer._strip_pubmed_inline(text or "")
         if not cleaned:
             return ""
         # Split on sentence-ending punctuation followed by whitespace and an uppercase letter,
@@ -163,12 +176,28 @@ class NarrativeComposer:
 
         # 5. AlphaGenome Regulatory Context (strictly molecular, Research Use Only)
         if alphagenome.get("status") in {"ok", "atlas_links_ready"}:
-            ag_note = (
-                "### Regulatory & Splicing Analysis (AlphaGenome, Research Use Only)\n"
-                "Explore predicted variant effects across RNA-seq expression, chromatin accessibility (DNase), "
-                "transcription factor ChIP-seq, and splice junctions directly in the **Variants & AlphaGenome** tab "
-                "and via the interactive AlphaGenome Atlas deep-links."
-            )
+            avi = alphagenome.get("avi_scores") or {}
+            if avi.get("phred_score") is not None:
+                pct_txt = f" (Top **{avi['top_percentile']:.2f}%** genome-wide)" if avi.get("top_percentile") is not None else ""
+                dom_txt = (
+                    f" Dominant predicted molecular signal: **{avi['top_modality']}** "
+                    f"({avi.get('top_modality_category', 'Molecular')}, weight `{avi['top_modality_score']:+.4f}`)."
+                    if avi.get("top_modality") and avi.get("top_modality_score") is not None
+                    else ""
+                )
+                ag_note = (
+                    "### Regulatory & Molecular Impact (AlphaGenome AVI, Research Use Only)\n"
+                    f"Live AlphaGenome Variant Impact scoring returned **AVI Phred {avi['phred_score']}**{pct_txt} "
+                    f"(*{avi.get('impact_tier', 'Scored')}*).{dom_txt} "
+                    "Inspect the full 18-modality breakdown and Ref vs. Alt Atlas tracks in the **Variants & AlphaGenome** tab."
+                )
+            else:
+                ag_note = (
+                    "### Regulatory & Splicing Analysis (AlphaGenome, Research Use Only)\n"
+                    "Explore predicted variant effects across RNA-seq expression, chromatin accessibility (DNase), "
+                    "transcription factor ChIP-seq, and splice junctions directly in the **Variants & AlphaGenome** tab "
+                    "and via the interactive AlphaGenome Atlas deep-links."
+                )
             sections.append(ag_note)
 
         # 6. Protein Biophysics & 3D Structure Summary
@@ -307,6 +336,15 @@ class NarrativeComposer:
             lines.append(
                 f"- **3D Structure:** `{structure['source']}` | Accession: `{structure.get('accession') or 'De novo'}` | "
                 f"Mean pLDDT: `{structure.get('mean_plddt') if structure.get('mean_plddt') is not None else 'N/A'}`"
+            )
+
+        ag = dossier.get("alphagenome") or {}
+        avi = ag.get("avi_scores") or {}
+        if avi.get("phred_score") is not None:
+            lines.append(
+                f"- **AlphaGenome AVI (Research Use Only):** Phred `{avi['phred_score']}` | "
+                f"Raw `{avi.get('raw_score')}` | Top `{avi.get('top_percentile')}%` | "
+                f"Top Modality: `{avi.get('top_modality')}` ({avi.get('modality_count', 18)} modalities scored)"
             )
 
         return "\n".join(lines)

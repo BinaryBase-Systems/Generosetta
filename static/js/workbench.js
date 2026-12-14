@@ -701,14 +701,69 @@
   // ---------------------------------------------------------------------------
   // Tab 1: Overview & Dual-Mode Narrative
   // ---------------------------------------------------------------------------
+  function extractAndCleanPubMed(text) {
+    if (!text) return { text: "", pmids: [] };
+    const pmids = [];
+    const seen = new Set();
+    const idRe = /PubMed:(\d+)/g;
+    let m;
+    while ((m = idRe.exec(text)) !== null) {
+      if (!seen.has(m[1])) {
+        seen.add(m[1]);
+        pmids.push(m[1]);
+      }
+    }
+    const cleaned = text
+      .replace(/\s*\((?:(?:PubMed:\d+|By similarity|Probable|Potential)(?:,\s*|;\s*)?)+\)/g, (grp) =>
+        grp.includes("PubMed:") ? "" : grp
+      )
+      .replace(/\s+([.,;:])/g, "$1");
+    return { text: cleaned, pmids };
+  }
+
+  function collectUniquePmids(d, extraPmids = []) {
+    const out = [];
+    const seen = new Set();
+    const add = (id) => {
+      const clean = String(id || "").trim();
+      if (/^\d+$/.test(clean) && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    };
+    (d?.functional?.pubmed_ids || []).forEach(add);
+    extraPmids.forEach(add);
+    return out;
+  }
+
+  function renderPubMedReferencesHtml(pmids, openByDefault = false) {
+    if (!pmids.length) return "";
+    return `
+      <details class="bg-slate-950/70 border border-slate-800 rounded-xl p-4" ${openByDefault ? "open" : ""}>
+        <summary class="cursor-pointer flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-sky-300 select-none">
+          <span>📚 Literature References (${pmids.length} PubMed ${pmids.length === 1 ? "article" : "articles"})</span>
+          <span class="text-[11px] font-normal text-slate-400">Click any PMID to view on NCBI PubMed</span>
+        </summary>
+        <div class="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-slate-800/80">
+          ${pmids
+            .map(
+              (pmid, idx) =>
+                `<a href="${safeUrl(`https://pubmed.ncbi.nlm.nih.gov/${pmid}/`)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700/80 hover:border-sky-500/50 text-[11px] font-mono text-slate-300 hover:text-sky-300 transition" title="Open PubMed article PMID ${escapeHtml(pmid)}">[${idx + 1}] PMID:${escapeHtml(pmid)} ↗</a>`
+            )
+            .join("")}
+        </div>
+      </details>`;
+  }
+
   function renderNarrativePanel(data, d, prov) {
     const rep = data.report || {};
     const target = document.getElementById("res-narrative");
-    const mdText =
+    const rawMdText =
       narrativeMode === "technical"
         ? rep.narrative_technical || rep.text || ""
         : rep.narrative_plain || rep.text || "";
-    safeSetMarkdown(target, mdText || "No narrative summary was generated for this analysis.");
+    const cleanedNar = extractAndCleanPubMed(rawMdText);
+    safeSetMarkdown(target, cleanedNar.text || "No narrative summary was generated for this analysis.");
 
     const badgesEl = document.getElementById("provenance-badges");
     const sources = prov.sources_consulted || [];
@@ -728,22 +783,35 @@
     const hl = document.getElementById("overview-highlights");
     const ag = d.alphagenome || {};
     const agLinks = ag.links || {};
+    const avi = ag.avi_scores || {};
     const hpa = d.hpa || {};
     const blocks = [];
 
     if (agLinks.atlas_variant_url || agLinks.atlas_gene_url) {
       const mainLink = agLinks.atlas_variant_url || agLinks.atlas_gene_url;
+      const hasLiveAvi = avi.phred_score != null;
       blocks.push(`
-        <div class="bg-fuchsia-950/25 border border-fuchsia-500/30 rounded-xl p-4 space-y-2">
-          <div class="flex items-center justify-between">
+        <div class="bg-fuchsia-950/25 border border-fuchsia-500/30 rounded-xl p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs font-bold uppercase tracking-wider text-fuchsia-300">✨ AlphaGenome Regulatory Atlas</span>
             <span class="text-[10px] px-2 py-0.5 rounded bg-fuchsia-900/60 text-fuchsia-200">Research Use Only</span>
           </div>
-          <p class="text-xs text-slate-300">Inspect predicted RNA-seq, DNase chromatin accessibility, ChIP-TF, and splice-junction effects across human tissues.</p>
-          <a href="${safeUrl(mainLink)}" target="_blank" rel="noopener noreferrer"
-             class="inline-flex items-center gap-1.5 text-xs font-semibold text-fuchsia-300 hover:text-fuchsia-200 underline">
-            Open in AlphaGenome Atlas ↗
-          </a>
+          ${
+            hasLiveAvi
+              ? `<div class="flex flex-wrap items-center gap-2 text-xs">
+                   <span class="px-2 py-0.5 rounded-md bg-fuchsia-900/50 border border-fuchsia-500/40 font-mono font-bold text-fuchsia-200">AVI Phred ${escapeHtml(avi.phred_score)}</span>
+                   ${avi.top_percentile != null ? `<span class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 font-mono text-sky-300">Top ${escapeHtml(Number(avi.top_percentile).toFixed(2))}%</span>` : ""}
+                   ${avi.top_modality ? `<span class="text-slate-300">Top signal: <strong class="text-white">${escapeHtml(avi.top_modality)}</strong></span>` : ""}
+                 </div>`
+              : `<p class="text-xs text-slate-300">Inspect predicted RNA-seq, DNase chromatin accessibility, ChIP-TF, and splice-junction effects across human tissues.</p>`
+          }
+          <div class="flex flex-wrap items-center gap-3">
+            <a href="${safeUrl(mainLink)}" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-1.5 text-xs font-semibold text-fuchsia-300 hover:text-fuchsia-200 underline">
+              Open in AlphaGenome Atlas ↗
+            </a>
+            ${hasLiveAvi ? `<span class="text-[11px] text-slate-400">See all ${escapeHtml(avi.modality_count || 18)} modalities in Variants &amp; AlphaGenome tab</span>` : ""}
+          </div>
         </div>`);
     }
 
@@ -762,7 +830,12 @@
         </div>`);
     }
 
-    hl.innerHTML = blocks.join("");
+    const overviewPmids = collectUniquePmids(d, cleanedNar.pmids);
+    const refsBlock = overviewPmids.length
+      ? `<div class="md:col-span-2">${renderPubMedReferencesHtml(overviewPmids, false)}</div>`
+      : "";
+
+    hl.innerHTML = blocks.join("") + refsBlock;
   }
 
   document.getElementById("narrative-plain-btn")?.addEventListener("click", () => {
@@ -1038,6 +1111,110 @@
   // ---------------------------------------------------------------------------
   // Tab 3: Variants, Clinical/VEP, Biophysics & AlphaGenome
   // ---------------------------------------------------------------------------
+  function renderAviModalitiesHtml(avi) {
+    if (!avi || avi.phred_score == null) return "";
+    const modalities = Array.isArray(avi.modalities) ? avi.modalities : [];
+    const activeMods = modalities.filter((m) => (m.abs_score || 0) > 0);
+    const zeroMods = modalities.filter((m) => (m.abs_score || 0) === 0);
+    const maxAbs = Math.max(0.0001, ...activeMods.map((m) => m.abs_score || 0));
+
+    const phred = Number(avi.phred_score);
+    const phredColor =
+      phred >= 20 ? "text-fuchsia-300" : phred >= 13 ? "text-amber-300" : phred >= 10 ? "text-sky-300" : "text-slate-200";
+
+    const categoryBadge = (cat) => {
+      const c = String(cat || "");
+      if (c.includes("Protein")) return "bg-rose-950/70 text-rose-200 border-rose-500/35";
+      if (c.includes("Conservation")) return "bg-amber-950/70 text-amber-200 border-amber-500/35";
+      if (c.includes("Splicing")) return "bg-fuchsia-950/70 text-fuchsia-200 border-fuchsia-500/35";
+      if (c.includes("Chromatin") || c.includes("Histone") || c.includes("3D")) return "bg-cyan-950/70 text-cyan-200 border-cyan-500/35";
+      return "bg-sky-950/70 text-sky-200 border-sky-500/35";
+    };
+
+    const activeRowsHtml = activeMods
+      .map((m, idx) => {
+        const pctWidth = Math.max(3, Math.min(100, Math.round(((m.abs_score || 0) / maxAbs) * 100)));
+        const barGradient =
+          idx === 0
+            ? "from-fuchsia-500 to-cyan-400"
+            : idx < 3
+            ? "from-sky-500 to-cyan-400"
+            : "from-slate-500 to-sky-500";
+        const signed = `${Number(m.score) >= 0 ? "+" : ""}${Number(m.score).toFixed(4)}`;
+        return `
+          <div class="space-y-1" title="${escapeHtml(m.description || m.name)}">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="font-semibold text-slate-100">${escapeHtml(m.name)}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded border ${categoryBadge(m.category)}">${escapeHtml(m.category)}</span>
+              </div>
+              <div class="font-mono tabular-nums text-[11px] flex items-center gap-2 shrink-0">
+                <span class="text-slate-200 font-semibold">${escapeHtml(signed)}</span>
+                <span class="text-slate-500 w-12 text-right">${escapeHtml(Number(m.share_pct || 0).toFixed(1))}%</span>
+              </div>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800/80">
+              <div class="h-full rounded-full bg-gradient-to-r ${barGradient}" style="width: ${pctWidth}%"></div>
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    const zeroChipsHtml = zeroMods.length
+      ? `
+        <div class="pt-2 border-t border-slate-800/80">
+          <div class="text-[11px] text-slate-500 mb-1.5">Zero-weight modalities (${zeroMods.length} / ${modalities.length}):</div>
+          <div class="flex flex-wrap gap-1.5">
+            ${zeroMods
+              .map(
+                (m) =>
+                  `<span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-900/80 border border-slate-800 text-slate-500 font-mono" title="${escapeHtml(m.description || m.name)}">${escapeHtml(m.name)}: 0.0000</span>`
+              )
+              .join("")}
+          </div>
+        </div>`
+      : "";
+
+    return `
+      <div class="space-y-4">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-slate-950/85 border border-fuchsia-500/30 rounded-xl p-3.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">AVI Phred Score</div>
+            <div class="text-2xl font-extrabold font-mono tabular-nums ${phredColor} mt-0.5">${escapeHtml(avi.phred_score)}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(avi.impact_tier || "Predicted Molecular Impact")}</div>
+          </div>
+          <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-3.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Genome-Wide Rank</div>
+            <div class="text-2xl font-extrabold font-mono tabular-nums text-sky-300 mt-0.5">${avi.top_percentile != null ? `Top ${escapeHtml(Number(avi.top_percentile).toFixed(2))}%` : "-"}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">CDF quantile: ${escapeHtml(avi.cdf_quantile ?? "-")}</div>
+          </div>
+          <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-3.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Raw AVI Score</div>
+            <div class="text-2xl font-extrabold font-mono tabular-nums text-white mt-0.5">${escapeHtml(avi.raw_score ?? "-")}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(modalities.length || 18)} modalities evaluated</div>
+          </div>
+          <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-3.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Dominant Signal</div>
+            <div class="text-base font-bold text-emerald-300 mt-1 truncate" title="${escapeHtml(avi.top_modality || "")}">${escapeHtml(avi.top_modality || "-")}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 truncate">${escapeHtml(avi.top_modality_category || "Molecular feature")}</div>
+          </div>
+        </div>
+
+        ${
+          modalities.length
+            ? `<div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-3">
+                 <div class="flex flex-wrap items-center justify-between gap-2">
+                   <h4 class="text-xs font-bold uppercase tracking-wider text-fuchsia-200">${modalities.length}-Modality Feature Attribution Breakdown</h4>
+                   <span class="text-[11px] text-slate-400">Hover any modality for biological mechanism</span>
+                 </div>
+                 <div class="space-y-2.5">${activeRowsHtml || '<p class="text-xs text-slate-500">All modality weights are zero for this variant.</p>'}</div>
+                 ${zeroChipsHtml}
+               </div>`
+            : ""
+        }
+      </div>`;
+  }
+
   function renderVariantsAndAlphaGenomePanel(d) {
     // 1. AlphaGenome Panel
     const agEl = document.getElementById("alphagenome-panel");
@@ -1052,13 +1229,13 @@
               <p class="text-xs text-slate-400 mt-0.5">
                 ${ag.variant ? `Variant <code class="text-fuchsia-300">${escapeHtml(ag.variant)}</code>` : `Gene locus <code class="text-fuchsia-300">${escapeHtml(ag.gene || "")}</code>`}
                 · Biosample filter: ${escapeHtml(ag.biosample_filter || "All")}
-                · Mode: ${ag.mode === "live_api" ? "Live AVI API + Atlas" : "AlphaGenome Atlas Deep-Links"}
+                · Mode: ${ag.mode === "live_api" ? "Live 18-Modality AVI gRPC + Atlas" : "AlphaGenome Atlas Deep-Links"}
               </p>
             </div>
             <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-fuchsia-900/60 border border-fuchsia-500/40 text-fuchsia-200">Research Use Only</span>
           </div>
 
-          ${ag.avi_scores ? `<pre class="bg-slate-950/90 border border-slate-800 rounded-lg p-3 text-xs font-mono text-fuchsia-200 overflow-x-auto">${escapeHtml(JSON.stringify(ag.avi_scores, null, 2))}</pre>` : ""}
+          ${renderAviModalitiesHtml(ag.avi_scores)}
 
           <div class="flex flex-wrap gap-2.5">
             ${links.atlas_variant_url ? `<a href="${safeUrl(links.atlas_variant_url)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-semibold transition">Explore Variant in AlphaGenome Atlas ↗</a>` : ""}
@@ -1072,7 +1249,7 @@
     } else {
       agEl.innerHTML = `
         <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 text-xs text-slate-400">
-          <strong>AlphaGenome Regulatory Analysis</strong> applies to Human (GRCh38) genomic variants and loci. Submit a human variant (e.g. <code>chr17:7674220:C&gt;T</code> or VCF) to unlock AlphaGenome Atlas &amp; splicing/RNA-seq Ref vs. Alt deep-links.
+          <strong>AlphaGenome Regulatory Analysis</strong> applies to Human (GRCh38) genomic variants and loci. Submit a human variant (e.g. <code>chr17:7674220:C&gt;T</code>, <code>TP53 p.R248Q</code>, or VCF) to unlock live 18-modality AVI scores and AlphaGenome Atlas Ref vs. Alt deep-links.
         </div>`;
     }
 
@@ -1224,11 +1401,36 @@
   // ---------------------------------------------------------------------------
   // Tab 4: UniProt Function & EMBL-EBI QuickGO Explorer
   // ---------------------------------------------------------------------------
+  const GO_EVIDENCE_LEGEND = {
+    IDA: { label: "Inferred from Direct Assay", tier: "Wet-Lab", detail: "Direct biochemical, enzymatic, or microscopy assay on the protein." },
+    IMP: { label: "Inferred from Mutant Phenotype", tier: "Wet-Lab", detail: "Mutating or knocking out the gene altered this biological process." },
+    IPI: { label: "Inferred from Physical Interaction", tier: "Wet-Lab", detail: "Direct binding shown via co-IP, pull-down, or yeast two-hybrid." },
+    IGI: { label: "Inferred from Genetic Interaction", tier: "Wet-Lab", detail: "Functional link proven via double-mutant or epistatic genetics." },
+    IEP: { label: "Inferred from Expression Pattern", tier: "Wet-Lab", detail: "Inferred from timing or location of mRNA/protein expression." },
+    EXP: { label: "Inferred from Experiment", tier: "Wet-Lab", detail: "General direct wet-lab experimental observation." },
+    HDA: { label: "High-Throughput Direct Assay", tier: "Wet-Lab", detail: "Large-scale experimental assay (e.g. proteomics or genome-wide screen)." },
+    HMP: { label: "High-Throughput Mutant Phenotype", tier: "Wet-Lab", detail: "Genome-wide knockout or CRISPR phenotype screen." },
+    TAS: { label: "Traceable Author Statement", tier: "Curated", detail: "Review or paper statement traced back to experimental literature." },
+    IBA: { label: "Biological Aspect of Ancestor", tier: "Curated", detail: "Curated phylogenetic transfer across evolutionary family members." },
+    ISS: { label: "Sequence / Structural Similarity", tier: "Curated", detail: "Curator-reviewed match to a characterized homolog." },
+    IC: { label: "Inferred by Curator", tier: "Curated", detail: "Logical deduction by a GO biocurator from related annotations." },
+    NAS: { label: "Non-traceable Author Statement", tier: "Curated", detail: "Published author statement without a direct cited experiment." },
+    IEA: { label: "Electronic Annotation", tier: "Automated", detail: "Automated computational pipeline prediction (not manually reviewed)." },
+  };
+
   function renderFunctionAndQuickGOPanel(d) {
     const upEl = document.getElementById("uniprot-function-panel");
     const func = d.functional || {};
     const sites = func.functional_sites || [];
     const diseases = func.diseases || [];
+    const cleanedFn = extractAndCleanPubMed(func.function || "No functional description available.");
+    const diseasePmids = [];
+    const cleanedDiseases = diseases.map((dis) => {
+      const res = extractAndCleanPubMed(dis.description || "");
+      diseasePmids.push(...res.pmids);
+      return { ...dis, description: res.text };
+    });
+    const allPmids = collectUniquePmids(d, [...cleanedFn.pmids, ...diseasePmids]);
 
     upEl.innerHTML = `
       <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-5 space-y-4">
@@ -1236,22 +1438,23 @@
           <h3 class="text-base font-bold text-sky-300">UniProtKB Functional Annotation ${func.reviewed ? '<span class="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-900/60 text-amber-200 border border-amber-500/40">Swiss-Prot Reviewed</span>' : ""}</h3>
           ${func.url ? `<a href="${safeUrl(func.url)}" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-400 hover:underline">Open UniProt ${escapeHtml(func.uniprot_id || "")} ↗</a>` : ""}
         </div>
-        <p class="text-sm text-slate-300 leading-relaxed">${escapeHtml(func.function || "No functional description available.")}</p>
+        <p class="text-sm text-slate-300 leading-relaxed">${escapeHtml(cleanedFn.text)}</p>
         ${(func.catalytic_activities || []).length ? `<div class="text-xs text-emerald-300"><strong>Catalytic Activity:</strong> ${escapeHtml(func.catalytic_activities.join(" · "))}</div>` : ""}
         ${sites.length ? `
           <div>
             <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Annotated Active &amp; Binding Sites</h4>
             <div class="flex flex-wrap gap-2">
-              ${sites.slice(0, 10).map((s) => `<span class="text-xs px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200"><strong class="text-sky-300">${escapeHtml(s.type)}</strong> ${s.start}${s.end !== s.start ? `–${s.end}` : ""}: ${escapeHtml(s.description)}</span>`).join("")}
+              ${sites.slice(0, 10).map((s) => `<span class="text-xs px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200"><strong class="text-sky-300">${escapeHtml(s.type)}</strong> ${s.start}${s.end !== s.start ? `-${s.end}` : ""}: ${escapeHtml(s.description)}</span>`).join("")}
             </div>
           </div>` : ""}
-        ${diseases.length ? `
+        ${cleanedDiseases.length ? `
           <div>
             <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">UniProt Disease Associations</h4>
             <ul class="text-xs text-slate-300 space-y-1.5 list-disc ml-4">
-              ${diseases.map((dis) => `<li><strong class="text-rose-300">${escapeHtml(dis.name)}</strong>${dis.description ? `: ${escapeHtml(dis.description)}` : ""}</li>`).join("")}
+              ${cleanedDiseases.map((dis) => `<li><strong class="text-rose-300">${escapeHtml(dis.name)}</strong>${dis.description ? `: ${escapeHtml(dis.description)}` : ""}</li>`).join("")}
             </ul>
           </div>` : ""}
+        ${renderPubMedReferencesHtml(allPmids, false)}
       </div>`;
 
     const qgEl = document.getElementById("quickgo-panel");
@@ -1261,27 +1464,77 @@
       return;
     }
 
+    const allGoItems = [
+      ...(qg.biological_process || []),
+      ...(qg.molecular_function || []),
+      ...(qg.cellular_component || []),
+    ];
+    const presentCodes = Array.from(new Set(allGoItems.map((t) => String(t.evidence_code || "").toUpperCase()).filter(Boolean)));
+    const legendCodes = presentCodes.length ? presentCodes : ["IDA", "IMP", "IPI", "IGI", "IEP", "EXP"];
+
+    const legendItemsHtml = legendCodes
+      .map((code) => {
+        const info = GO_EVIDENCE_LEGEND[code] || {
+          label: "Gene Ontology Evidence",
+          tier: "Curated",
+          detail: "Curated Gene Ontology evidence assertion.",
+        };
+        const isWetLab = info.tier === "Wet-Lab";
+        return `
+          <div class="flex items-start gap-2 text-[11px] bg-slate-900/70 border border-slate-800/80 rounded-lg px-2.5 py-2">
+            <span class="shrink-0 font-mono font-bold px-1.5 py-0.5 rounded ${isWetLab ? "bg-emerald-950 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-300 border border-slate-700"}">${escapeHtml(code)}</span>
+            <div class="min-w-0 leading-snug">
+              <div class="font-semibold text-slate-200">${escapeHtml(info.label)}</div>
+              <div class="text-slate-400">${escapeHtml(info.detail)}</div>
+            </div>
+          </div>`;
+      })
+      .join("");
+
     const col = (title, items, accent) => `
       <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2.5">
         <h4 class="text-xs font-bold uppercase tracking-wider ${accent}">${title} (${items.length})</h4>
         ${items.length ? `<ul class="space-y-2">
-          ${items.map((t) => `
+          ${items.map((t) => {
+            const code = String(t.evidence_code || "").toUpperCase();
+            const meta = GO_EVIDENCE_LEGEND[code];
+            const tip = meta ? `${code}: ${meta.label} (${meta.detail})` : code;
+            return `
             <li class="text-xs bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 space-y-1">
               <div class="flex items-start justify-between gap-2">
                 <a href="${safeUrl(t.url)}" target="_blank" rel="noopener noreferrer" class="font-semibold text-slate-100 hover:text-sky-300">${escapeHtml(t.name)}</a>
-                <span class="shrink-0 font-mono text-[10px] px-1.5 py-0.5 rounded ${t.is_experimental ? "bg-emerald-950 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-400"}">${escapeHtml(t.evidence_code)}</span>
+                <span title="${escapeHtml(tip)}" class="shrink-0 cursor-help font-mono text-[10px] px-1.5 py-0.5 rounded ${t.is_experimental ? "bg-emerald-950 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-400"}">${escapeHtml(t.evidence_code)}</span>
               </div>
               <div class="font-mono text-[10px] text-slate-500">${escapeHtml(t.go_id)} · ${escapeHtml(t.qualifier || "")}</div>
-            </li>`).join("")}
+            </li>`;
+          }).join("")}
         </ul>` : `<p class="text-xs text-slate-500">None mapped.</p>`}
       </div>`;
 
+    const rawScope = String(qg.evidence_scope || "Wet-Lab Experimental");
+    const scopeLabel = rawScope === "Experimental" ? "Wet-Lab Verified" : rawScope === "Experimental + Curated" ? "Wet-Lab + Curated" : rawScope;
+
     qgEl.innerHTML = `
-      <div class="space-y-3">
+      <div class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-base font-bold text-emerald-300">EMBL-EBI QuickGO Annotations <span class="text-xs font-normal text-slate-400">(${escapeHtml(qg.evidence_scope || "")})</span></h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-base font-bold text-emerald-300">EMBL-EBI QuickGO Annotations</h3>
+            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300" title="In Gene Ontology, Experimental is the gold standard: function proven directly in laboratory assays rather than predicted computationally.">${escapeHtml(scopeLabel)}</span>
+          </div>
           <a href="${safeUrl(qg.portal_url)}" target="_blank" rel="noopener noreferrer" class="text-xs text-emerald-400 hover:underline">Explore in QuickGO ↗</a>
         </div>
+
+        <!-- Evidence Code Legend -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Evidence Code Legend</span>
+            <span class="text-[11px] text-slate-400">Green tags = wet-lab experimental proof (gold standard, not beta)</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            ${legendItemsHtml}
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           ${col("Biological Process", qg.biological_process || [], "text-sky-300")}
           ${col("Molecular Function", qg.molecular_function || [], "text-emerald-300")}

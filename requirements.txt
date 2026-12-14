@@ -1,3 +1,4 @@
+alphagenome==2.1.0
 amqp==5.3.1
 asgiref==3.10.0
 billiard==4.2.4
@@ -27,7 +28,7 @@ psycopg2-binary==2.9.11
 pycparser==2.22
 PyJWT==2.10.1
 python-dateutil==2.9.0.post0
-python-dotenv==1.2.1
+python-dotenv==1.2.4
 PyYAML==6.0.3
 redis==7.1.0
 requests==2.32.5

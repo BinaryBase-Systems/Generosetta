@@ -121,9 +121,32 @@ def run_analysis_pipeline(self, project_id):
                         "gene": gene_symbol,
                     }
                 ]
+                # Attempt Ensembl VEP resolution from 3-letter HGVS protein change
+                # so protein shorthand also unlocks GRCh38 coords, AlphaMissense, gnomAD AF, and live AlphaGenome AVI
+                aa1_to_aa3 = {
+                    "A": "Ala", "R": "Arg", "N": "Asn", "D": "Asp", "C": "Cys",
+                    "E": "Glu", "Q": "Gln", "G": "Gly", "H": "His", "I": "Ile",
+                    "L": "Leu", "K": "Lys", "M": "Met", "F": "Phe", "P": "Pro",
+                    "S": "Ser", "T": "Thr", "W": "Trp", "Y": "Tyr", "V": "Val",
+                    "*": "Ter",
+                }
+                if (
+                    gene_symbol
+                    and gene_symbol != "Unknown Gene"
+                    and primary_old_aa in aa1_to_aa3
+                    and primary_new_aa in aa1_to_aa3
+                    and primary_pos
+                ):
+                    hgvs_p3 = f"{gene_symbol}:p.{aa1_to_aa3[primary_old_aa]}{primary_pos}{aa1_to_aa3[primary_new_aa]}"
+                    vep_data = EnsemblClient.run_vep({"hgvs": hgvs_p3}, species="human", genome_build=genome_build)
+                    if vep_data:
+                        resolved_variant_str = vep_data.get("resolved_variant_str") or resolved_variant_str
+                        rsid = vep_data.get("rsid") or rsid
+                        ensembl_id = vep_data.get("ensembl_gene_id") or ensembl_id
+
                 ensembl_gene_data = EnsemblClient.lookup_gene(gene_symbol, genome_build=genome_build)
                 if ensembl_gene_data:
-                    ensembl_id = ensembl_gene_data.get("ensembl_id", "")
+                    ensembl_id = ensembl_gene_data.get("ensembl_id", "") or ensembl_id
                     genomic_interval = ensembl_gene_data.get("genomic_interval", "")
                 uniprot_data = UniProtClient.fetch_protein_data("Homo sapiens", gene_symbol, taxon_id=9606)
                 if isinstance(uniprot_data, dict):
