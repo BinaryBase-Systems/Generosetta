@@ -228,7 +228,7 @@
             <h2 class="text-2xl font-bold text-white" id="loading-title">Running Bioinformatics Pipeline…</h2>
             <p class="text-sky-300 text-sm font-medium" id="loading-stage">Initializing analysis pipeline</p>
             <progress id="loading-progress" class="gr-progress" value="10" max="100"></progress>
-            <div class="flex justify-between text-xs font-mono text-slate-400">
+            <div class="flex justify-between text-xs font-mono tabular-nums text-slate-400">
                 <span id="loading-pct">10%</span>
                 <span id="loading-elapsed">Elapsed: 0s</span>
             </div>
@@ -408,5 +408,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{% static 'js/workbench.js' %}" defer></script>
+<script src="{% static 'js/workbench.js' %}?v=20261214" defer></script>
 {% endblock %}

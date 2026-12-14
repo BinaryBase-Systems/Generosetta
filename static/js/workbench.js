@@ -152,12 +152,33 @@
   // ---------------------------------------------------------------------------
   // Polling & Error Helpers
   // ---------------------------------------------------------------------------
-  function stopPolling() {
+  function formatElapsed(totalSeconds) {
+    const secs = Math.max(0, Math.floor(totalSeconds));
+    if (secs < 60) return `${secs}s`;
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return `${mins}m ${String(rem).padStart(2, "0")}s`;
+  }
+
+  function startElapsedTimer(startTimestamp = Date.now()) {
+    if (activeElapsedTimer) {
+      clearInterval(activeElapsedTimer);
+      activeElapsedTimer = null;
+    }
+    const renderElapsed = () => {
+      const sec = Math.floor((Date.now() - startTimestamp) / 1000);
+      if (loadingElapsedEl) loadingElapsedEl.textContent = `Elapsed: ${formatElapsed(sec)}`;
+    };
+    renderElapsed();
+    activeElapsedTimer = setInterval(renderElapsed, 500);
+  }
+
+  function stopPolling({ keepElapsed = false } = {}) {
     if (activePollTimer) {
       clearTimeout(activePollTimer);
       activePollTimer = null;
     }
-    if (activeElapsedTimer) {
+    if (!keepElapsed && activeElapsedTimer) {
       clearInterval(activeElapsedTimer);
       activeElapsedTimer = null;
     }
@@ -407,13 +428,7 @@
     resultSec?.classList.add("hidden");
     loadingSec?.classList.remove("hidden");
     updateProgressUI(stageText, pct);
-
-    const startTime = Date.now();
-    if (activeElapsedTimer) clearInterval(activeElapsedTimer);
-    activeElapsedTimer = setInterval(() => {
-      const sec = Math.floor((Date.now() - startTime) / 1000);
-      if (loadingElapsedEl) loadingElapsedEl.textContent = `Elapsed: ${sec}s`;
-    }, 1000);
+    startElapsedTimer(Date.now());
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -449,7 +464,10 @@
   }
 
   function startPolling(uuid) {
-    stopPolling();
+    stopPolling({ keepElapsed: true });
+    if (!activeElapsedTimer) {
+      startElapsedTimer(Date.now());
+    }
     activeAbortController = new AbortController();
     const signal = activeAbortController.signal;
     let attempts = 0;
