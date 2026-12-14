@@ -409,12 +409,23 @@ class PipelineSecurityAndAPITests(TestCase):
     def test_health_docs_and_robots_endpoints(self):
         client = Client()
         self.assertEqual(client.get(reverse("api_health")).status_code, 200)
-        self.assertEqual(client.get(reverse("api-docs")).status_code, 200)
+        api_docs_resp = client.get(reverse("api-docs"))
+        self.assertEqual(api_docs_resp.status_code, 200)
+        self.assertIn("generosetta-logo.svg", api_docs_resp.content.decode("utf-8"))
         self.assertEqual(client.get(reverse("robots_txt")).status_code, 200)
+
+        fav_resp = client.get(reverse("favicon_ico"))
+        self.assertEqual(fav_resp.status_code, 200)
+        self.assertEqual(fav_resp["Content-Type"], "image/x-icon")
+        self.assertTrue(fav_resp.content.startswith(b"\x00\x00\x01\x00"))
 
         docs_resp = client.get(reverse("docs"))
         self.assertEqual(docs_resp.status_code, 200)
         html = docs_resp.content.decode("utf-8")
+        self.assertIn('href="/favicon.ico"', html)
+        self.assertIn("generosetta-logo.svg", html)
+        self.assertIn("favicon-32x32.png", html)
+        self.assertIn("apple-touch-icon.png", html)
         for anchor in (
             'id="what-is-generosetta"',
             'id="quickstart"',

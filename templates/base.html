@@ -7,14 +7,18 @@
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>{% block title %}GeneRosetta | BinaryBase Systems Bioinformatics Workbench{% endblock %}</title>
     <meta name="description" content="Open-sourced by BinaryBase Systems. Species-agnostic bioinformatics workbench turning DNA, RNA, protein sequences, VCFs, and variants into 3D structures, domain tracks, QuickGO ontologies, Human Protein Atlas expression, and AlphaGenome regulatory insights.">
-    <link rel="canonical" href="https://generosetta.binarybase.systems/">
+    <link rel="canonical" href="https://generosetta.binarybase.systems{{ request.path }}">
     <meta property="og:site_name" content="GeneRosetta by BinaryBase Systems">
-    <meta property="og:url" content="https://generosetta.binarybase.systems/">
+    <meta property="og:url" content="https://generosetta.binarybase.systems{{ request.path }}">
     <meta property="og:title" content="GeneRosetta: From Raw Sequence to Biological Story">
     <meta property="og:description" content="Open-sourced by BinaryBase Systems. Automated ORF finding, reference-aligned variant calling, AlphaFold/ESMFold 3D visualization, QuickGO, Human Protein Atlas, Ensembl VEP, ClinVar, gnomAD, InterPro, STRING, and AlphaGenome.">
     <meta property="og:type" content="website">
+    <meta property="og:image" content="https://generosetta.binarybase.systems{% static 'img/favicon-192x192.png' %}">
     <meta name="twitter:card" content="summary">
-    <link rel="icon" type="image/svg+xml" href="{% static 'img/generosetta-logo.svg' %}">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="{% static 'img/generosetta-logo.svg' %}" type="image/svg+xml">
+    <link rel="icon" href="{% static 'img/favicon-32x32.png' %}" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" sizes="180x180" href="{% static 'img/apple-touch-icon.png' %}">
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
