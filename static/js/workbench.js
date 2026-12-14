@@ -1,4 +1,4 @@
-/* GeneRosetta 2.0 Interactive Multi-Omics Workbench */
+/* GeneRosetta Interactive Multi-Omics Workbench */
 (() => {
   "use strict";
 
@@ -638,8 +638,8 @@
       },
       {
         label: "Gene / Constraint",
-        value: data.gene_symbol || "—",
-        sub: gCon.loeuf != null ? `LOEUF ${gCon.loeuf} · pLI ${gCon.pli ?? "—"}` : data.uniprot_id || "—",
+        value: data.gene_symbol || "-",
+        sub: gCon.loeuf != null ? `LOEUF ${gCon.loeuf} · pLI ${gCon.pli ?? "-"}` : data.uniprot_id || "-",
         color: "text-sky-300",
       },
       {
@@ -650,13 +650,13 @@
       },
       {
         label: "AlphaMissense",
-        value: vep.alphamissense_score != null ? String(vep.alphamissense_score) : "—",
+        value: vep.alphamissense_score != null ? String(vep.alphamissense_score) : "-",
         sub: vep.alphamissense_class ? vep.alphamissense_class.replace(/_/g, " ") : (vep.most_severe_consequence || "N/A").replace(/_/g, " "),
         color: vep.alphamissense_score >= 0.564 ? "text-rose-300" : "text-cyan-300",
       },
       {
         label: "3D Confidence",
-        value: struct.mean_plddt != null ? `${struct.mean_plddt} pLDDT` : (struct.resolution ? `${struct.resolution} Å` : "—"),
+        value: struct.mean_plddt != null ? `${struct.mean_plddt} pLDDT` : (struct.resolution ? `${struct.resolution} Å` : "-"),
         sub: struct.source || "No structure",
         color: "text-purple-300",
       },
@@ -808,7 +808,7 @@
       const yOffset = backboneY - 10;
       svgParts.push(`
         <g class="cursor-pointer domain-bar-group" data-start="${dom.start}" data-end="${dom.end}" data-name="${escapeHtml(dom.name)}">
-          <title>${escapeHtml(dom.name)} (${escapeHtml(dom.accession)}: ${dom.start}–${dom.end}) — Click to highlight in 3D</title>
+          <title>${escapeHtml(dom.name)} (${escapeHtml(dom.accession)}: ${dom.start}-${dom.end}). Click to highlight in 3D</title>
           <rect x="${x1.toFixed(1)}" y="${yOffset}" width="${(x2 - x1).toFixed(1)}" height="20" rx="5" fill="${color}" fill-opacity="0.92" stroke="#e2e8f0" stroke-opacity="0.3" />
           ${x2 - x1 > 52 ? `<text x="${((x1 + x2) / 2).toFixed(1)}" y="${yOffset + 13.5}" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="600">${escapeHtml(label)}</text>` : ""}
         </g>`);
@@ -821,7 +821,7 @@
       const tag = m.short_p || m.hgvs_p || `pos ${m.position}`;
       svgParts.push(`
         <g class="cursor-pointer mutation-pin-group" data-pos="${m.position}">
-          <title>Mutation ${escapeHtml(tag)} — Click to zoom in 3D</title>
+          <title>Mutation ${escapeHtml(tag)}. Click to zoom in 3D</title>
           <line x1="${mx.toFixed(1)}" y1="24" x2="${mx.toFixed(1)}" y2="${backboneY - 6}" stroke="#f43f5e" stroke-width="2" />
           <circle cx="${mx.toFixed(1)}" cy="22" r="6" fill="#f43f5e" stroke="#fff" stroke-width="1.5" />
           <text x="${mx.toFixed(1)}" y="12" text-anchor="middle" fill="#fda4af" font-size="10" font-family="monospace" font-weight="700">${escapeHtml(tag)}</text>
@@ -1076,10 +1076,10 @@
             ${vep.status === "ok" ? `
               <dl class="text-xs space-y-1.5 text-slate-300">
                 <div class="flex justify-between"><dt class="text-slate-500">Consequence</dt><dd class="font-mono text-amber-300">${escapeHtml(vep.most_severe_consequence)}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">Transcript</dt><dd class="font-mono">${escapeHtml(vep.transcript_id || "—")}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">AlphaMissense</dt><dd class="font-semibold">${vep.alphamissense_score != null ? `${escapeHtml(vep.alphamissense_score)} (${escapeHtml(vep.alphamissense_class)})` : "—"}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">SIFT / PolyPhen</dt><dd>${escapeHtml(vep.sift_prediction || "—")} / ${escapeHtml(vep.polyphen_prediction || "—")}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">HGVSc</dt><dd class="font-mono truncate max-w-[160px]">${escapeHtml(vep.hgvsc || "—")}</dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">Transcript</dt><dd class="font-mono">${escapeHtml(vep.transcript_id || "-")}</dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">AlphaMissense</dt><dd class="font-semibold">${vep.alphamissense_score != null ? `${escapeHtml(vep.alphamissense_score)} (${escapeHtml(vep.alphamissense_class)})` : "-"}</dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">SIFT / PolyPhen</dt><dd>${escapeHtml(vep.sift_prediction || "-")} / ${escapeHtml(vep.polyphen_prediction || "-")}</dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">HGVSc</dt><dd class="font-mono truncate max-w-[160px]">${escapeHtml(vep.hgvsc || "-")}</dd></div>
               </dl>` : `<p class="text-xs text-slate-500">No VEP genomic variant queried.</p>`}
           </div>
 
@@ -1089,7 +1089,7 @@
               <dl class="text-xs space-y-1.5 text-slate-300">
                 <div class="flex justify-between"><dt class="text-slate-500">Classification</dt><dd class="font-semibold text-rose-200">${escapeHtml(clin.significance)}</dd></div>
                 <div class="flex justify-between"><dt class="text-slate-500">Review Stars</dt><dd class="text-amber-300">${"★".repeat(clin.stars || 0)}${"☆".repeat(4 - (clin.stars || 0))}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">Condition</dt><dd class="text-right">${escapeHtml(clin.disease || "—")}</dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">Condition</dt><dd class="text-right">${escapeHtml(clin.disease || "-")}</dd></div>
               </dl>
               <a href="${safeUrl(clin.url)}" target="_blank" rel="noopener noreferrer" class="inline-block text-xs text-sky-400 hover:underline pt-1">View ClinVar Record ↗</a>` : `<p class="text-xs text-slate-500">${escapeHtml(clin.significance || "No ClinVar variant queried.")}</p>`}
           </div>
@@ -1097,10 +1097,10 @@
           <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2">
             <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-300">gnomAD Constraint &amp; AF</h4>
             <dl class="text-xs space-y-1.5 text-slate-300">
-              <div class="flex justify-between"><dt class="text-slate-500">Gene pLI</dt><dd class="font-mono">${gCon.pli ?? "—"}</dd></div>
-              <div class="flex justify-between"><dt class="text-slate-500">Gene LOEUF</dt><dd class="font-mono">${gCon.loeuf ?? "—"}</dd></div>
-              <div class="flex justify-between"><dt class="text-slate-500">Variant AF</dt><dd class="font-mono">${escapeHtml(gVar.global_af_display || (gVar.status === "absent" ? "0 (Absent)" : "—"))}</dd></div>
-              <div class="flex justify-between"><dt class="text-slate-500">Rarity</dt><dd class="text-right">${escapeHtml(gVar.rarity || gCon.interpretation || "—")}</dd></div>
+              <div class="flex justify-between"><dt class="text-slate-500">Gene pLI</dt><dd class="font-mono">${gCon.pli ?? "-"}</dd></div>
+              <div class="flex justify-between"><dt class="text-slate-500">Gene LOEUF</dt><dd class="font-mono">${gCon.loeuf ?? "-"}</dd></div>
+              <div class="flex justify-between"><dt class="text-slate-500">Variant AF</dt><dd class="font-mono">${escapeHtml(gVar.global_af_display || (gVar.status === "absent" ? "0 (Absent)" : "-"))}</dd></div>
+              <div class="flex justify-between"><dt class="text-slate-500">Rarity</dt><dd class="text-right">${escapeHtml(gVar.rarity || gCon.interpretation || "-")}</dd></div>
             </dl>
             ${gCon.url ? `<a href="${safeUrl(gCon.url)}" target="_blank" rel="noopener noreferrer" class="inline-block text-xs text-emerald-400 hover:underline pt-1">View in gnomAD ↗</a>` : ""}
           </div>
@@ -1119,10 +1119,10 @@
               ${vcfList.map((v) => `
                 <tr>
                   <td class="py-2 pr-3 text-sky-300">${escapeHtml(v.resolved_variant_str || v.input)}</td>
-                  <td class="py-2 pr-3 text-white">${escapeHtml(v.gene_symbol || "—")}</td>
-                  <td class="py-2 pr-3 text-amber-300">${escapeHtml(v.most_severe_consequence || "—")}</td>
-                  <td class="py-2 pr-3">${v.alphamissense_score != null ? `${escapeHtml(v.alphamissense_score)} (${escapeHtml(v.alphamissense_class)})` : "—"}</td>
-                  <td class="py-2 text-slate-400">${escapeHtml(v.hgvsp || "—")}</td>
+                  <td class="py-2 pr-3 text-white">${escapeHtml(v.gene_symbol || "-")}</td>
+                  <td class="py-2 pr-3 text-amber-300">${escapeHtml(v.most_severe_consequence || "-")}</td>
+                  <td class="py-2 pr-3">${v.alphamissense_score != null ? `${escapeHtml(v.alphamissense_score)} (${escapeHtml(v.alphamissense_class)})` : "-"}</td>
+                  <td class="py-2 text-slate-400">${escapeHtml(v.hgvsp || "-")}</td>
                 </tr>`).join("")}
             </tbody>
           </table>
@@ -1153,7 +1153,7 @@
                     <div><div class="text-slate-500 text-[10px]">Mass Δ</div><div class="font-mono font-bold text-white">${bp.mass_delta > 0 ? "+" : ""}${bp.mass_delta} Da</div></div>
                     <div><div class="text-slate-500 text-[10px]">Charge Δ</div><div class="font-mono font-bold ${bp.charge_delta !== 0 ? "text-amber-300" : "text-white"}">${bp.charge_delta > 0 ? "+" : ""}${bp.charge_delta}</div></div>
                     <div><div class="text-slate-500 text-[10px]">Hydro Δ</div><div class="font-mono font-bold text-sky-300">${bp.hydropathy_delta > 0 ? "+" : ""}${bp.hydropathy_delta}</div></div>
-                    <div><div class="text-slate-500 text-[10px]">BLOSUM62</div><div class="font-mono font-bold ${bp.blosum62 < 0 ? "text-rose-300" : "text-emerald-300"}">${bp.blosum62 ?? "—"}</div></div>
+                    <div><div class="text-slate-500 text-[10px]">BLOSUM62</div><div class="font-mono font-bold ${bp.blosum62 < 0 ? "text-rose-300" : "text-emerald-300"}">${bp.blosum62 ?? "-"}</div></div>
                   </div>` : ""}
                   ${ctx.burial_class ? `
                   <div class="text-xs text-slate-300 bg-purple-950/30 border border-purple-500/30 rounded-lg p-2.5">
@@ -1231,7 +1231,7 @@
           <div>
             <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">UniProt Disease Associations</h4>
             <ul class="text-xs text-slate-300 space-y-1.5 list-disc ml-4">
-              ${diseases.map((dis) => `<li><strong class="text-rose-300">${escapeHtml(dis.name)}</strong>${dis.description ? ` — ${escapeHtml(dis.description)}` : ""}</li>`).join("")}
+              ${diseases.map((dis) => `<li><strong class="text-rose-300">${escapeHtml(dis.name)}</strong>${dis.description ? `: ${escapeHtml(dis.description)}` : ""}</li>`).join("")}
             </ul>
           </div>` : ""}
       </div>`;
@@ -1292,7 +1292,7 @@
     const normLevel = (v) => String(v || "").trim().toLowerCase();
     const displayLevel = (v) => {
       const n = normLevel(v);
-      return n === "not detected" ? "Not detected" : (n ? n.charAt(0).toUpperCase() + n.slice(1) : "—");
+      return n === "not detected" ? "Not detected" : (n ? n.charAt(0).toUpperCase() + n.slice(1) : "-");
     };
     const tissues = (hpa.ihc_tissues || []).slice(0, 18);
     const detectedCount = hpa.ihc_detected_count || tissues.filter((t) => ["high", "medium", "low"].includes(normLevel(t.level))).length;
@@ -1303,7 +1303,7 @@
       <div class="space-y-5">
         <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-5 flex flex-wrap items-start justify-between gap-4">
           <div class="space-y-2">
-            <h3 class="text-base font-bold text-emerald-300">Human Protein Atlas — ${escapeHtml(hpa.gene_symbol)}</h3>
+            <h3 class="text-base font-bold text-emerald-300">Human Protein Atlas: ${escapeHtml(hpa.gene_symbol)}</h3>
             <p class="text-xs text-slate-300">${escapeHtml(hpa.description || "")}</p>
             <div class="flex flex-wrap gap-1.5 pt-1">
               ${(hpa.protein_classes || []).map((pc) => `<span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">${escapeHtml(pc)}</span>`).join("")}
@@ -1332,8 +1332,8 @@
                 </div>
               </div>` : ""}
             <div class="border-t border-slate-800 pt-3 text-xs space-y-1 text-slate-300">
-              <div><span class="text-slate-500">RNA Specificity:</span> ${escapeHtml(hpa.rna_tissue_specificity || "—")}</div>
-              <div><span class="text-slate-500">RNA Distribution:</span> ${escapeHtml(hpa.rna_tissue_distribution || "—")}</div>
+              <div><span class="text-slate-500">RNA Specificity:</span> ${escapeHtml(hpa.rna_tissue_specificity || "-")}</div>
+              <div><span class="text-slate-500">RNA Distribution:</span> ${escapeHtml(hpa.rna_tissue_distribution || "-")}</div>
               ${hpa.rna_protein_agreement?.reliability ? `<div><span class="text-slate-500">RNA–Protein Reliability:</span> <span class="text-emerald-300 font-semibold">${escapeHtml(hpa.rna_protein_agreement.reliability)}</span></div>` : ""}
             </div>
           </div>

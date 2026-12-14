@@ -12,7 +12,7 @@ ATLAS_TRACK_URL = f"{ATLAS_BASE_URL}/track-predictions"
 RESEARCH_ONLY_NOTICE = (
     "AlphaGenome and the AlphaGenome Atlas are strictly Research Use Only tools. "
     "Scores reflect predicted molecular and regulatory mechanisms (e.g., RNA expression, "
-    "splicing, chromatin accessibility, TF binding) — not clinical diagnoses or medical advice."
+    "splicing, chromatin accessibility, TF binding), not clinical diagnoses or medical advice."
 )
 
 

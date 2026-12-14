@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="GeneRosetta logo">
+  <defs>
+    <linearGradient id="gr-stone-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17253e" />
+      <stop offset="100%" stop-color="#09101f" />
+    </linearGradient>
+    <linearGradient id="gr-rim" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="55%" stop-color="#22d3ee" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+    <linearGradient id="gr-strand-a" x1="18" y1="12" x2="46" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <linearGradient id="gr-strand-b" x1="46" y1="12" x2="18" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rosetta Stone Stele Silhouette (arched stone tablet with iconic subtle top-right fracture facet) -->
+  <path
+    d="M12 19 C12 10.5 19.5 6 31 6 L40 6 L48 11 L52 19 L52 52 C52 55.3 49.3 58 46 58 L18 58 C14.7 58 12 55.3 12 52 Z"
+    fill="url(#gr-stone-bg)"
+    stroke="url(#gr-rim)"
+    stroke-width="2.6"
+    stroke-linejoin="round"
+  />
+
+  <!-- Subtle 3-band Rosetta inscription grooves (top, middle, bottom translation strata) -->
+  <line x1="17" y1="22.5" x2="47" y2="22.5" stroke="#334155" stroke-width="1.2" stroke-linecap="round" opacity="0.7" />
+  <line x1="17" y1="41.5" x2="47" y2="41.5" stroke="#334155" stroke-width="1.2" stroke-linecap="round" opacity="0.7" />
+
+  <!-- Carved flanking Rosetta script glyphs (left & right stone edges) -->
+  <g stroke="#38bdf8" stroke-width="1.5" stroke-linecap="round" opacity="0.42">
+    <line x1="16.5" y1="15.5" x2="21.5" y2="15.5" />
+    <line x1="42.5" y1="15.5" x2="46.5" y2="15.5" />
+    <line x1="16.5" y1="32" x2="20" y2="32" />
+    <line x1="44" y1="32" x2="47.5" y2="32" />
+    <line x1="16.5" y1="48.5" x2="21.5" y2="48.5" />
+    <line x1="42.5" y1="48.5" x2="47.5" y2="48.5" />
+  </g>
+
+  <!-- Base-pair rungs etched across the helix -->
+  <g stroke="#67e8f9" stroke-width="2" stroke-linecap="round" opacity="0.85">
+    <line x1="24.5" y1="18.5" x2="39.5" y2="18.5" />
+    <line x1="25.5" y1="27" x2="38.5" y2="27" />
+    <line x1="25.5" y1="37" x2="38.5" y2="37" />
+    <line x1="24.5" y1="45.5" x2="39.5" y2="45.5" />
+  </g>
+
+  <!-- DNA Double Helix Strand A (Sky Blue) -->
+  <path
+    d="M23 13 C23 21 41 24 41 32 C41 40 23 43 23 51"
+    stroke="url(#gr-strand-a)"
+    stroke-width="3.2"
+    stroke-linecap="round"
+  />
+
+  <!-- DNA Double Helix Strand B (Emerald) -->
+  <path
+    d="M41 13 C41 21 23 24 23 32 C23 40 41 43 41 51"
+    stroke="url(#gr-strand-b)"
+    stroke-width="3.2"
+    stroke-linecap="round"
+  />
+
+  <!-- Luminous focal base-pair nodes -->
+  <circle cx="32" cy="22.5" r="2.3" fill="#e0f2fe" />
+  <circle cx="32" cy="41.5" r="2.3" fill="#d1fae5" />
+</svg>

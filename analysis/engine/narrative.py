@@ -104,7 +104,7 @@ class NarrativeComposer:
             am_score = vep.get("alphamissense_score")
             vep_line = f"**Predicted Consequence:** `{conseq}`"
             if am_cls and am_score is not None:
-                vep_line += f" — **AlphaMissense** scores this variant at **{am_score}** (*{am_cls.replace('_', ' ')}*)"
+                vep_line += f"; **AlphaMissense** scores this variant at **{am_score}** (*{am_cls.replace('_', ' ')}*)"
             impact_lines.append(vep_line + ".")
 
         g_var = (gnomad.get("variant") or {}) if isinstance(gnomad, dict) else {}
@@ -164,7 +164,7 @@ class NarrativeComposer:
         # 5. AlphaGenome Regulatory Context (strictly molecular, Research Use Only)
         if alphagenome.get("status") in {"ok", "atlas_links_ready"}:
             ag_note = (
-                "### Regulatory & Splicing Analysis (AlphaGenome — Research Use Only)\n"
+                "### Regulatory & Splicing Analysis (AlphaGenome, Research Use Only)\n"
                 "Explore predicted variant effects across RNA-seq expression, chromatin accessibility (DNase), "
                 "transcription factor ChIP-seq, and splice junctions directly in the **Variants & AlphaGenome** tab "
                 "and via the interactive AlphaGenome Atlas deep-links."
@@ -259,7 +259,7 @@ class NarrativeComposer:
 
         if clin.get("status") == "ok":
             lines.append(
-                f"- **ClinVar:** `{clin.get('significance')}` ({clin.get('stars', 0)}/4 stars — {clin.get('review_status') or 'N/A'}) | "
+                f"- **ClinVar:** `{clin.get('significance')}` ({clin.get('stars', 0)}/4 stars, {clin.get('review_status') or 'N/A'}) | "
                 f"Accession: `{clin.get('accession') or clin.get('clinvar_id')}` | Trait: `{clin.get('disease')}`"
             )
 

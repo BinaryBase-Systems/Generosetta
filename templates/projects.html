@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}My Projects | GeneRosetta 2.0{% endblock %}
+{% block title %}My Projects | GeneRosetta{% endblock %}
 
 {% block content %}
 <div class="max-w-6xl mx-auto space-y-8">
@@ -60,7 +60,7 @@
                             <span class="font-mono text-xs text-slate-500">{{ project.id|stringformat:".8s" }}</span>
                         </td>
                         <td class="px-5 py-3.5">
-                            <div class="text-slate-200">{{ project.result.organism|default:"—" }}</div>
+                            <div class="text-slate-200">{{ project.result.organism|default:"-" }}</div>
                             {% if project.result.gene_symbol %}
                             <span class="text-xs font-mono text-emerald-400">{{ project.result.gene_symbol }}</span>
                             {% endif %}

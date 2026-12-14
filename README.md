@@ -1,4 +1,4 @@
-# 🧬 GeneRosetta 2.0
+# GeneRosetta
 
 [![Live App](https://img.shields.io/badge/Live_App-generosetta.binarybase.systems-0284c7?style=for-the-badge&logo=google-chrome)](https://generosetta.binarybase.systems)
 [![Open Sourced By](https://img.shields.io/badge/BinaryBase_Systems-Open_Source-10b981?style=for-the-badge&logo=github)](https://github.com/BinaryBase-Systems/Generosetta)
@@ -8,7 +8,7 @@
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?style=for-the-badge&logo=docker)](https://www.docker.com/)
 
 > **From Raw Sequence to Biological Story.**
-> *An open-source, species-agnostic multi-omics bioinformatics workbench by **[BinaryBase Systems](https://github.com/BinaryBase-Systems)** — transforming DNA/RNA/protein sequences, VCFs, HGVS variants, rsIDs, and gene accessions into interactive 3D structures, domain tracks, QuickGO ontologies, Human Protein Atlas expression profiles, AlphaGenome regulatory insights, and publication-ready reports.*
+> *An open-source, species-agnostic multi-omics bioinformatics workbench by **[BinaryBase Systems](https://binarybase.systems)**, transforming DNA/RNA/protein sequences, VCFs, HGVS variants, rsIDs, and gene accessions into interactive 3D structures, domain tracks, QuickGO ontologies, Human Protein Atlas expression profiles, AlphaGenome regulatory insights, and publication-ready reports.*
 
 ---
 
@@ -84,6 +84,6 @@ USE_SQLITE=1 DEBUG=True .venv/bin/python manage.py test --verbosity=2
 
 ## Attribution & License
 
-Open-sourced under the [MIT License](LICENSE) by **[BinaryBase Systems](https://github.com/BinaryBase-Systems)**. Created with love by **Emediong "Bendito" Francis** ([GitHub](https://github.com/EmediongFrancis) · [LinkedIn](https://linkedin.com/in/emediongfrancis)).
+Open-sourced under the [MIT License](LICENSE) by **[BinaryBase Systems](https://binarybase.systems)**. Created with love by **Emediong "Bendito" Francis** ([GitHub](https://github.com/EmediongFrancis) · [LinkedIn](https://linkedin.com/in/emediongfrancis)).
 
 *Research Use Only: GeneRosetta integrates public scientific databases (NCBI, UniProt, EMBL-EBI QuickGO & InterPro, Human Protein Atlas, Ensembl, gnomAD, STRING, AlphaFold DB, ESMFold, and AlphaGenome) for research and educational use and is not intended for clinical diagnosis or medical advice.*

@@ -466,7 +466,7 @@ def run_analysis_pipeline(self, project_id):
         updated_title = project.title
         if not updated_title or updated_title.startswith(("DNA Sequence", "RNA Sequence", "PROTEIN Sequence")):
             if result.gene_symbol and organism and organism != "Unknown":
-                updated_title = f"{result.gene_symbol} — {organism}"[:200]
+                updated_title = f"{result.gene_symbol} ({organism})"[:200]
             elif organism and organism != "Unknown":
                 updated_title = organism[:200]
 

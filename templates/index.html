@@ -9,14 +9,14 @@
         <div class="text-center max-w-3xl mx-auto px-1">
             <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-medium text-slate-300 mb-4">
                 <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
-                <span>Open-Sourced by <a href="https://github.com/BinaryBase-Systems/Generosetta" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-semibold">BinaryBase Systems</a></span>
+                <span>Open-sourced by <a href="https://binarybase.systems" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-semibold">BinaryBase Systems</a></span>
             </div>
             <h1 class="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white mb-3 leading-tight">
                 From Raw Sequence to
                 <span class="bg-clip-text text-transparent bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-400">Biological Story</span>
             </h1>
             <p class="text-slate-400 text-sm sm:text-base">
-                Analyze DNA, RNA, Proteins, VCFs, HGVS variants, rsIDs, or Gene IDs — uniting 3D structures, domain tracks, QuickGO ontologies, Human Protein Atlas spatial expression, Ensembl VEP, ClinVar, gnomAD, STRING, and AlphaGenome.
+                Analyze DNA, RNA, proteins, VCFs, HGVS variants, rsIDs, or gene IDs. Uniting 3D structures, domain tracks, QuickGO ontologies, Human Protein Atlas spatial expression, Ensembl VEP, ClinVar, gnomAD, STRING, and AlphaGenome.
             </p>
         </div>
 
@@ -153,7 +153,7 @@
             <!-- Drag-and-Drop File Uploader -->
             <div>
                 <label for="sequence-file-input" class="block text-sm font-medium text-slate-300 mb-1.5">
-                    Or Upload Bioinformatics File <span class="text-slate-500 font-normal">(.fasta, .fa, .fna, .faa, .vcf, .txt — max 250 KB)</span>
+                    Or Upload Bioinformatics File <span class="text-slate-500 font-normal">(.fasta, .fa, .fna, .faa, .vcf, .txt; max 250 KB)</span>
                 </label>
                 <div id="file-dropzone" class="border-2 border-dashed border-slate-700 hover:border-sky-500/60 bg-slate-950/70 rounded-xl p-5 text-center transition cursor-pointer">
                     <input id="sequence-file-input" type="file" name="sequence_file" accept=".fasta,.fa,.fna,.faa,.fas,.seq,.vcf,.txt" class="visually-hidden">
@@ -192,9 +192,9 @@
                         <label for="opt-gcode" class="block text-xs text-slate-400 mb-1">Translation Genetic Code</label>
                         <select id="opt-gcode" name="genetic_code" class="gr-input text-sm">
                             <option value="0" selected>Auto (by Organism)</option>
-                            <option value="1">Table 1 — Standard</option>
-                            <option value="11">Table 11 — Bacterial / Archaeal</option>
-                            <option value="2">Table 2 — Vertebrate Mitochondrial</option>
+                            <option value="1">Table 1: Standard</option>
+                            <option value="11">Table 11: Bacterial / Archaeal</option>
+                            <option value="2">Table 2: Vertebrate Mitochondrial</option>
                         </select>
                     </div>
                     <div>
