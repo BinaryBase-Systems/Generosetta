@@ -1,0 +1,239 @@
+/* GeneRosetta 2.0 Design System & Accessible Components */
+:root {
+  --gr-bg: #070d19;
+  --gr-surface: #0f172a;
+  --gr-card: #131f35;
+  --gr-border: #24334d;
+  --gr-accent: #38bdf8;
+  --gr-emerald: #10b981;
+  --gr-text: #e2e8f0;
+  --gr-muted: #94a3b8;
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--gr-bg);
+  color: var(--gr-text);
+  overflow-x: clip;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0b1120;
+}
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* Accessibility helpers */
+.visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 2px solid var(--gr-accent);
+  outline-offset: 2px;
+}
+
+/* Rendered Markdown Typography (works reliably without Tailwind typography CDN plugin) */
+.gr-markdown {
+  color: #cbd5e1;
+  font-size: 0.94rem;
+  line-height: 1.72;
+}
+.gr-markdown h1,
+.gr-markdown h2,
+.gr-markdown h3 {
+  color: #f8fafc;
+  font-weight: 700;
+  margin-top: 1.35rem;
+  margin-bottom: 0.5rem;
+  letter-spacing: -0.01em;
+}
+.gr-markdown h3 {
+  font-size: 1.05rem;
+  color: #7dd3fc;
+  border-bottom: 1px solid #1e293b;
+  padding-bottom: 0.3rem;
+}
+.gr-markdown h3:first-child {
+  margin-top: 0;
+}
+.gr-markdown p {
+  margin-bottom: 0.85rem;
+}
+.gr-markdown strong {
+  color: #f1f5f9;
+  font-weight: 600;
+}
+.gr-markdown em {
+  color: #a7f3d0;
+}
+.gr-markdown ul,
+.gr-markdown ol {
+  margin: 0.5rem 0 0.9rem 1.25rem;
+  list-style-type: disc;
+}
+.gr-markdown li {
+  margin-bottom: 0.35rem;
+}
+.gr-markdown code {
+  background: #0b1120;
+  border: 1px solid #1e293b;
+  color: #67e8f9;
+  padding: 0.1rem 0.38rem;
+  border-radius: 0.3rem;
+  font-size: 0.84em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.gr-markdown a {
+  color: #38bdf8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Accessible Scrollable Tablist */
+.gr-tablist {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--gr-border);
+  scrollbar-width: none;
+  scroll-snap-type: inline proximity;
+}
+.gr-tablist::-webkit-scrollbar {
+  display: none;
+}
+.gr-tab {
+  position: relative;
+  flex: none;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #94a3b8;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  transition: color 0.15s ease;
+}
+.gr-tab:hover {
+  color: #e2e8f0;
+}
+.gr-tab[aria-selected="true"] {
+  color: #38bdf8;
+}
+/* Non-color underline indicator (WCAG 1.4.1 & forced-colors safe) */
+.gr-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  border-block-end: 3px solid #38bdf8;
+}
+
+/* Keep padding/borders on inner wrapper so hidden="until-found" leaves zero empty strip */
+.gr-panel-body {
+  padding-top: 1.5rem;
+}
+
+/* 3D Molecule Viewer Container (responsive height prevents touch-scroll trap on phones) */
+.molecule-container {
+  width: 100%;
+  height: 340px;
+  position: relative;
+  background: #0b1120;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+@media (min-width: 768px) {
+  .molecule-container {
+    height: 480px;
+  }
+}
+
+/* Alignment diff monospace blocks */
+.gr-align-block {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  white-space: pre;
+  overflow-x: auto;
+}
+.gr-diff-mismatch {
+  background: rgba(244, 63, 94, 0.3);
+  color: #fda4af;
+  border-radius: 2px;
+  font-weight: 700;
+}
+.gr-diff-gap {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fcd34d;
+  border-radius: 2px;
+}
+
+/* Drag & drop highlight */
+.gr-dropzone-active {
+  border-color: #38bdf8 !important;
+  background-color: rgba(56, 189, 248, 0.08) !important;
+}
+
+/* Form inputs in dark mode */
+.gr-input {
+  width: 100%;
+  background: #0b1120;
+  border: 1px solid #334155;
+  border-radius: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  color: #f1f5f9;
+  font-size: max(1rem, 0.95rem);
+  min-height: 46px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.gr-input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+  outline: none;
+}
+.gr-input:user-invalid {
+  border-color: #f43f5e;
+}
+
+/* Native progress bar styling */
+progress.gr-progress {
+  width: 100%;
+  height: 0.65rem;
+  border-radius: 9999px;
+  overflow: hidden;
+  appearance: none;
+  background-color: #1e293b;
+}
+progress.gr-progress::-webkit-progress-bar {
+  background-color: #1e293b;
+  border-radius: 9999px;
+}
+progress.gr-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #3b82f6, #10b981);
+  border-radius: 9999px;
+  transition: width 0.35s ease;
+}
+progress.gr-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #3b82f6, #10b981);
+  border-radius: 9999px;
+}

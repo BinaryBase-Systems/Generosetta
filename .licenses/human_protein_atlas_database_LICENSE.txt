@@ -1,0 +1,2 @@
+Notified user to review Human Protein Atlas license and terms at https://www.proteinatlas.org/about/licence
+Timestamp: 2026-12-14T12:58:56Z

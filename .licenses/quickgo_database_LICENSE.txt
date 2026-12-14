@@ -1,0 +1,2 @@
+Notified user to review EMBL-EBI QuickGO terms of use at https://www.ebi.ac.uk/QuickGO/ and https://www.ebi.ac.uk/QuickGO/api/index.html
+Timestamp: 2026-12-14T12:58:56Z

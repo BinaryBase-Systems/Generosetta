@@ -1,272 +1,412 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
+{% load static %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto space-y-8 animate-fade-in-up">
-    
-    <!-- 1. HEADER & HISTORY SECTION -->
-    <div class="space-y-6">
-        <div class="text-center mb-8">
-            <h2 class="text-4xl font-bold text-white mb-2">Unlock the Genome</h2>
-            <p class="text-slate-400">Upload raw sequence data. Get instant biological insights.</p>
+<div class="max-w-6xl mx-auto space-y-8" id="workbench-root" data-preload-id="{{ preload_project_id }}">
+
+    <!-- 1. HERO & RECENT PROJECTS -->
+    <section class="space-y-6">
+        <div class="text-center max-w-3xl mx-auto px-1">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-medium text-slate-300 mb-4">
+                <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+                <span>Open-Sourced by <a href="https://github.com/BinaryBase-Systems/Generosetta" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-semibold">BinaryBase Systems</a></span>
+            </div>
+            <h1 class="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white mb-3 leading-tight">
+                From Raw Sequence to
+                <span class="bg-clip-text text-transparent bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-400">Biological Story</span>
+            </h1>
+            <p class="text-slate-400 text-sm sm:text-base">
+                Analyze DNA, RNA, Proteins, VCFs, HGVS variants, rsIDs, or Gene IDs — uniting 3D structures, domain tracks, QuickGO ontologies, Human Protein Atlas spatial expression, Ensembl VEP, ClinVar, gnomAD, STRING, and AlphaGenome.
+            </p>
         </div>
 
-        {% if user.is_authenticated and recent_projects %}
-        <div class="mb-8">
-            <h3 class="text-lg font-bold text-slate-300 mb-4 flex items-center gap-2">
-                <span>🕒</span> Your Recent Analysis
-            </h3>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {% if recent_projects %}
+        <div id="recent-projects-strip">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">
+                    {% if user.is_authenticated %}Recent Analyses{% else %}Your Session History (Guest Mode){% endif %}
+                </h2>
+                {% if user.is_authenticated %}
+                <a href="{% url 'projects_dashboard' %}" class="text-xs text-sky-400 hover:underline">View all projects →</a>
+                {% endif %}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {% for project in recent_projects %}
-                <div onclick="loadHistory('{{ project.id }}')" 
-         class="bg-slate-800 p-4 rounded-xl border border-slate-700 hover:border-blue-500 transition cursor-pointer group relative overflow-hidden transform hover:-translate-y-1 hover:shadow-xl">
-        
-        <div class="text-xs text-slate-500 mb-1 flex justify-between">
-            <span>{{ project.created_at|timesince }} ago</span>
-            {% if project.status == 'COMPLETED' %}
-                <span class="text-emerald-400">● Ready</span>
-            {% else %}
-                <span class="text-amber-400">● {{ project.status }}</span>
-            {% endif %}
-        </div>
-        
-        <div class="font-bold text-white group-hover:text-blue-400 transition truncate text-lg">
-            {{ project.result.organism|default:"Unknown Sequence" }}
-        </div>
-        
-        <div class="text-xs text-slate-400 truncate mt-2 font-mono bg-slate-900/50 p-1 rounded">
-            ID: {{ project.id|stringformat:".8s" }}...
-        </div>
-    </div>
+                <button type="button"
+                        data-history-id="{{ project.id }}"
+                        class="history-card text-left bg-slate-900/90 p-4 rounded-xl border border-slate-800 hover:border-sky-500/60 transition group">
+                    <div class="text-xs text-slate-500 mb-1 flex justify-between items-center gap-2">
+                        <span>{{ project.created_at|timesince }} ago</span>
+                        {% if project.status == 'COMPLETED' %}
+                            <span class="text-emerald-400 font-medium">● Ready</span>
+                        {% elif project.status == 'FAILED' %}
+                            <span class="text-rose-400 font-medium">● Failed</span>
+                        {% else %}
+                            <span class="text-amber-400 font-medium">● {{ project.status }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="font-semibold text-white group-hover:text-sky-300 transition truncate">
+                        {{ project.title|default:project.result.organism|default:"Analysis" }}
+                    </div>
+                    <div class="text-xs text-slate-400 truncate mt-1.5 flex items-center justify-between font-mono">
+                        <span>{{ project.result.gene_symbol|default:project.input_type }}</span>
+                        <span class="text-slate-500">{{ project.id|stringformat:".8s" }}</span>
+                    </div>
+                </button>
                 {% endfor %}
             </div>
         </div>
         {% endif %}
-    </div>
+    </section>
 
-    <!-- 2. UPLOAD CARD -->
-    <div id="upload-section" class="bg-slate-800 p-8 rounded-xl border border-slate-700 shadow-2xl relative">
-        
-        <!-- Error Banner (Hidden by default) -->
-        <div id="error-banner" class="hidden bg-red-900/50 border border-red-500 text-red-200 p-4 rounded-lg mb-6 flex items-center animate-pulse">
-            <span class="text-xl mr-3">⚠️</span>
-            <span id="error-text">Something went wrong.</span>
+    <!-- 2. MULTI-MODAL INPUT STUDIO -->
+    <section id="upload-section" class="bg-slate-900 p-4 sm:p-6 md:p-8 rounded-2xl border border-slate-800 shadow-2xl space-y-5 sm:space-y-6">
+
+        <!-- Error Banner -->
+        <div id="error-banner" role="alert" aria-live="assertive" class="hidden bg-rose-950/70 border border-rose-500/60 text-rose-200 p-4 rounded-xl flex items-start gap-3">
+            <span class="text-lg leading-none" aria-hidden="true">⚠️</span>
+            <div class="text-sm flex-grow">
+                <p class="font-semibold text-rose-100">Analysis Error</p>
+                <p id="error-text" class="mt-0.5 text-rose-200/90"></p>
+            </div>
+            <button type="button" id="dismiss-error-btn" class="text-rose-300 hover:text-white text-xs">Dismiss</button>
         </div>
 
-        <h2 class="text-xl font-semibold mb-4 text-blue-100">Analyze New Sequence</h2>
-        
-        <form id="analyze-form" class="space-y-4">
+        <!-- Example Curated Presets -->
+        <div class="space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">One-Click Biological Presets</p>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" data-preset="tp53_variant" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 transition">
+                    🧬 Human TP53 p.R248Q
+                </button>
+                <button type="button" data-preset="genomic_snv" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-purple-300 transition">
+                    🧭 Genomic SNV chr17:7674220:C&gt;T
+                </button>
+                <button type="button" data-preset="alphagenome_reg" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-fuchsia-300 transition">
+                    ✨ Regulatory Variant (AlphaGenome)
+                </button>
+                <button type="button" data-preset="human_ins" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 transition">
+                    🔬 Human Insulin (INS)
+                </button>
+                <button type="button" data-preset="mutant_fasta" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 transition">
+                    🧫 Mutated INS FASTA (Auto-Call)
+                </button>
+                <button type="button" data-preset="ecoli_lacz" class="preset-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 transition">
+                    🦠 E. coli LacZ (P00722)
+                </button>
+            </div>
+        </div>
+
+        <form id="analyze-form" action="/api/analyze/" method="post" enctype="multipart/form-data" class="space-y-5">
             {% csrf_token %}
+
+            <!-- Input Mode Radios (Modern Web Guidance: 2-6 choices as visible radios) -->
+            <fieldset class="space-y-2">
+                <legend class="text-xs font-semibold uppercase tracking-wider text-slate-400">Input Modality</legend>
+                <div class="flex flex-wrap gap-2">
+                    <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs cursor-pointer hover:border-slate-600">
+                        <input type="radio" name="input_mode" value="auto" checked class="accent-sky-500">
+                        <span>Auto-Detect</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs cursor-pointer hover:border-slate-600">
+                        <input type="radio" name="input_mode" value="dna" class="accent-sky-500">
+                        <span>DNA / FASTA</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs cursor-pointer hover:border-slate-600">
+                        <input type="radio" name="input_mode" value="rna" class="accent-sky-500">
+                        <span>RNA</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs cursor-pointer hover:border-slate-600">
+                        <input type="radio" name="input_mode" value="protein" class="accent-sky-500">
+                        <span>Protein (.faa)</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs cursor-pointer hover:border-slate-600">
+                        <input type="radio" name="input_mode" value="variant" class="accent-sky-500">
+                        <span>VCF / Variant / rsID</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs cursor-pointer hover:border-slate-600">
+                        <input type="radio" name="input_mode" value="identifier" class="accent-sky-500">
+                        <span>Gene / Accession</span>
+                    </label>
+                </div>
+            </fieldset>
+
+            <!-- Paste Sequence / Variant / ID -->
             <div>
-                <label class="block text-sm text-slate-400 mb-2">Paste DNA Sequence (FASTA/Raw)</label>
-                <textarea name="raw_text" rows="5" 
-                    class="w-full bg-slate-900 border border-slate-600 rounded-lg p-4 text-mono text-sm text-slate-200 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-slate-600"
-                    placeholder="ATGC..."></textarea>
+                <div class="flex items-center justify-between mb-1.5">
+                    <label for="raw-text-input" class="block text-sm font-medium text-slate-300">
+                        Paste Sequence (FASTA / Raw), Variant (VCF / HGVS / rsID / chr:pos:ref&gt;alt), or Gene / UniProt ID
+                    </label>
+                    <span id="char-counter" class="text-xs font-mono text-slate-500">0 chars</span>
+                </div>
+                <textarea
+                    id="raw-text-input"
+                    name="raw_text"
+                    rows="5"
+                    spellcheck="false"
+                    autocorrect="off"
+                    autocapitalize="none"
+                    class="w-full bg-slate-950 border border-slate-700 rounded-xl p-4 font-mono text-sm text-slate-100 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none transition placeholder-slate-600"
+                    placeholder=">TP53_sample&#10;ATGGAGGAGCCGCAGTCAGATCCTAGC...&#10;&#10;Or paste a variant: chr17:7674220:C>T · rs28934576 · TP53 p.R248Q · or a gene/UniProt ID: P04637"></textarea>
             </div>
-            <button type="submit" 
-                class="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white py-3.5 rounded-lg font-bold shadow-lg shadow-blue-500/20 transition-all transform hover:-translate-y-0.5">
-                🚀 Launch Analysis
-            </button>
-        </form>
-    </div>
 
-    <!-- 3. LOADING STATE (Hidden by default) -->
-    <div id="loading-section" class="hidden text-center py-16">
-        <div class="relative w-24 h-24 mx-auto mb-6">
-            <div class="absolute inset-0 border-4 border-blue-500/30 rounded-full"></div>
-            <div class="absolute inset-0 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-            <div class="absolute inset-0 flex items-center justify-center text-2xl">🧬</div>
-        </div>
-        <h3 class="text-2xl font-bold text-white mb-2">Analyzing...</h3>
-        <p class="text-blue-300 animate-pulse">Identifying Organism • Calculating Physics • Folding Protein</p>
-    </div>
-
-    <!-- 4. RESULTS SECTION (Hidden by default) -->
-    <div id="results-section" class="hidden space-y-6">
-        
-        <!-- Metadata Header -->
-        <div class="flex items-center justify-between bg-slate-800 p-4 rounded-lg border border-slate-700">
-            <div class="bg-emerald-900/50 text-emerald-300 border border-emerald-500/30 px-3 py-1 rounded text-sm font-bold flex items-center gap-2">
-                <span>🔬</span> <span id="res-organism">Organism</span>
-            </div>
-            <div class="text-slate-400 text-xs font-mono bg-slate-900 px-2 py-1 rounded" id="res-id">ID: ...</div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <!-- Left: The Narrative Report -->
-            <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 h-[500px] overflow-y-auto">
-                <h3 class="text-lg font-bold text-blue-400 mb-4 border-b border-slate-700 pb-2">Analysis Report</h3>
-                <!-- Used Prose classes for Markdown styling -->
-                <div id="res-text" class="prose prose-invert prose-sm max-w-none prose-p:text-slate-300 prose-strong:text-blue-400 prose-headings:text-white leading-relaxed">
-                    <!-- Report goes here -->
+            <!-- Drag-and-Drop File Uploader -->
+            <div>
+                <label for="sequence-file-input" class="block text-sm font-medium text-slate-300 mb-1.5">
+                    Or Upload Bioinformatics File <span class="text-slate-500 font-normal">(.fasta, .fa, .fna, .faa, .vcf, .txt — max 250 KB)</span>
+                </label>
+                <div id="file-dropzone" class="border-2 border-dashed border-slate-700 hover:border-sky-500/60 bg-slate-950/70 rounded-xl p-5 text-center transition cursor-pointer">
+                    <input id="sequence-file-input" type="file" name="sequence_file" accept=".fasta,.fa,.fna,.faa,.fas,.seq,.vcf,.txt" class="visually-hidden">
+                    <div id="dropzone-empty" class="space-y-1">
+                        <p class="text-sm text-slate-300 font-medium">Drag &amp; drop a FASTA or VCF file here, or <span class="text-sky-400 underline">browse files</span></p>
+                        <p class="text-xs text-slate-500">Supports multi-variant VCF callsets, DNA/RNA/protein FASTA, and raw text</p>
+                    </div>
+                    <div id="dropzone-selected" class="hidden items-center justify-between bg-slate-900 border border-sky-500/40 rounded-lg px-4 py-2.5 text-left">
+                        <div class="truncate">
+                            <p id="selected-file-name" class="text-sm font-mono text-sky-300 truncate"></p>
+                            <p id="selected-file-size" class="text-xs text-slate-400"></p>
+                        </div>
+                        <button type="button" id="clear-file-btn" class="ml-4 text-xs text-rose-400 hover:text-rose-300 font-semibold">Remove</button>
+                    </div>
                 </div>
             </div>
 
-            <!-- Right: The 3D Viewer -->
-            <div class="bg-white rounded-xl overflow-hidden shadow-lg border border-slate-700 h-[500px]">
-                <div id="molecule-viewer" class="molecule-container h-full w-full"></div>
+            <!-- Advanced Pipeline Parameters -->
+            <details class="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
+                <summary class="cursor-pointer text-xs font-semibold uppercase tracking-wider text-slate-400 select-none">
+                    ⚙️ Advanced Options (Genome Build, Genetic Code, Tissue Context)
+                </summary>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mt-4">
+                    <div>
+                        <label for="opt-title" class="block text-xs text-slate-400 mb-1">Custom Project Title</label>
+                        <input id="opt-title" type="text" name="title" maxlength="200" placeholder="Optional label" class="gr-input text-sm">
+                    </div>
+                    <div>
+                        <label for="opt-build" class="block text-xs text-slate-400 mb-1">Human Reference Build</label>
+                        <select id="opt-build" name="genome_build" class="gr-input text-sm">
+                            <option value="GRCh38" selected>GRCh38 (hg38)</option>
+                            <option value="GRCh37">GRCh37 (hg19)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="opt-gcode" class="block text-xs text-slate-400 mb-1">Translation Genetic Code</label>
+                        <select id="opt-gcode" name="genetic_code" class="gr-input text-sm">
+                            <option value="0" selected>Auto (by Organism)</option>
+                            <option value="1">Table 1 — Standard</option>
+                            <option value="11">Table 11 — Bacterial / Archaeal</option>
+                            <option value="2">Table 2 — Vertebrate Mitochondrial</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="opt-tissue" class="block text-xs text-slate-400 mb-1">Target Tissue / Cell Line</label>
+                        <input id="opt-tissue" type="text" name="tissue_context" maxlength="120" placeholder="e.g. K562, Liver, Brain" class="gr-input text-sm">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <label class="inline-flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
+                        <input type="checkbox" name="force_refresh" value="true" class="accent-sky-500">
+                        <span>Bypass sequence deduplication cache (force fresh upstream API queries)</span>
+                    </label>
+                </div>
+            </details>
+
+            <button type="submit" id="launch-btn"
+                    class="w-full bg-gradient-to-r from-sky-600 via-blue-600 to-emerald-600 hover:from-sky-500 hover:to-emerald-500 text-white py-3.5 rounded-xl font-bold shadow-lg shadow-sky-600/25 transition flex items-center justify-center gap-2">
+                <span>🚀 Launch Multi-Omics Analysis</span>
+            </button>
+        </form>
+    </section>
+
+    <!-- 3. LIVE PIPELINE PROGRESS STATE -->
+    <section id="loading-section" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-8 md:p-12 text-center space-y-6 shadow-2xl" role="status" aria-live="polite">
+        <div class="relative w-20 h-20 mx-auto">
+            <div class="absolute inset-0 border-4 border-sky-500/25 rounded-full"></div>
+            <div class="absolute inset-0 border-4 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
+            <div class="absolute inset-0 flex items-center justify-center text-2xl" aria-hidden="true">🧬</div>
+        </div>
+        <div class="max-w-xl mx-auto space-y-3">
+            <h2 class="text-2xl font-bold text-white" id="loading-title">Running Bioinformatics Pipeline…</h2>
+            <p class="text-sky-300 text-sm font-medium" id="loading-stage">Initializing analysis pipeline</p>
+            <progress id="loading-progress" class="gr-progress" value="10" max="100"></progress>
+            <div class="flex justify-between text-xs font-mono text-slate-400">
+                <span id="loading-pct">10%</span>
+                <span id="loading-elapsed">Elapsed: 0s</span>
             </div>
         </div>
-        
-        <!-- Reset Button -->
-        <div class="text-center pt-4">
-            <button onclick="location.reload()" class="text-slate-400 hover:text-white underline text-sm">Analyze Another Sequence</button>
+        <div>
+            <button type="button" id="cancel-poll-btn" class="text-xs text-slate-400 hover:text-white underline">
+                Cancel &amp; return to input
+            </button>
         </div>
-    </div>
+    </section>
+
+    <!-- 4. INTERACTIVE 7-TAB SCIENTIFIC DOSSIER -->
+    <section id="results-section" class="hidden space-y-6">
+
+        <!-- Metadata & Actions Bar -->
+        <div class="bg-slate-900 p-4 md:p-5 rounded-2xl border border-slate-800 flex flex-wrap items-center justify-between gap-4 min-w-0">
+            <div class="space-y-1.5 min-w-0 max-w-full">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 id="res-title" class="text-lg sm:text-xl font-bold text-white break-words">Analysis Results</h2>
+                    <span id="res-organism-badge" class="bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 px-2.5 py-0.5 rounded-full text-xs font-semibold">Organism</span>
+                    <span id="res-gene-badge" class="hidden bg-sky-950/70 text-sky-300 border border-sky-500/40 px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold"></span>
+                    <span id="res-struct-badge" class="hidden bg-purple-950/70 text-purple-300 border border-purple-500/40 px-2.5 py-0.5 rounded-full text-xs font-medium"></span>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-slate-400 break-all">
+                    <span id="res-id">ID: ...</span>
+                    <span id="res-uniprot-link-wrap"></span>
+                    <span id="res-ensembl-link-wrap"></span>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="share-toggle-btn" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+                    🔒 Private
+                </button>
+                <button type="button" id="copy-link-btn" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 bg-slate-800 hover:bg-slate-700 text-sky-300 transition">
+                    🔗 Copy Permalink
+                </button>
+                <button type="button" id="new-analysis-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition">
+                    + Analyze Another
+                </button>
+            </div>
+        </div>
+
+        <!-- KPI Strip -->
+        <div id="kpi-strip" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+
+        <!-- Tabbed Dossier Workspace -->
+        <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 md:p-6 shadow-2xl">
+            <div class="gr-tablist" role="tablist" aria-label="Analysis dossier sections" id="dossier-tablist">
+                <button type="button" role="tab" class="gr-tab" id="tab-overview" aria-selected="true" data-panel="panel-overview">📖 Overview</button>
+                <button type="button" role="tab" class="gr-tab" id="tab-structure" aria-selected="false" data-panel="panel-structure">🧊 3D Structure &amp; Domains</button>
+                <button type="button" role="tab" class="gr-tab" id="tab-variants" aria-selected="false" data-panel="panel-variants">⚡ Variants &amp; AlphaGenome</button>
+                <button type="button" role="tab" class="gr-tab" id="tab-function" aria-selected="false" data-panel="panel-function">🧩 Function &amp; QuickGO</button>
+                <button type="button" role="tab" class="gr-tab" id="tab-hpa" aria-selected="false" data-panel="panel-hpa">🫀 Tissue Atlas (HPA)</button>
+                <button type="button" role="tab" class="gr-tab" id="tab-network" aria-selected="false" data-panel="panel-network">🕸️ STRING &amp; Biophysics</button>
+                <button type="button" role="tab" class="gr-tab" id="tab-export" aria-selected="false" data-panel="panel-export">📦 Exports &amp; API</button>
+            </div>
+
+            <!-- Panel 1: Overview & Narrative -->
+            <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabindex="0">
+                <div class="gr-panel-body space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="inline-flex rounded-lg bg-slate-950 p-1 border border-slate-800" role="group" aria-label="Narrative audience mode">
+                            <button type="button" id="narrative-plain-btn" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-sky-600 text-white transition">Plain-English Story</button>
+                            <button type="button" id="narrative-tech-btn" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition">Technical Bioinformatician Brief</button>
+                        </div>
+                        <div id="provenance-badges" class="flex flex-wrap gap-1.5 text-[11px]"></div>
+                    </div>
+
+                    <div id="res-narrative" class="gr-markdown bg-slate-950/70 border border-slate-800 rounded-xl p-6"></div>
+                    <div id="overview-highlights" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+            </div>
+
+            <!-- Panel 2: 3D Structure & 1D Domain Track -->
+            <div role="tabpanel" id="panel-structure" aria-labelledby="tab-structure" hidden="until-found">
+                <div class="gr-panel-body space-y-5">
+                    <!-- 1D Interactive InterPro/Pfam Domain & Mutation Track -->
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-sm font-semibold text-sky-300">1D InterPro Domain Architecture &amp; Mutation Map</h3>
+                            <span class="text-xs text-slate-400">Click any domain bar or mutation pin to highlight &amp; zoom in 3D</span>
+                        </div>
+                        <div id="domain-track-container" class="w-full overflow-x-auto"></div>
+                    </div>
+
+                    <!-- 3D Viewer Toolbar + Canvas -->
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex flex-wrap items-center gap-2 text-xs max-w-full">
+                                <label class="text-slate-400" for="mol-color-select">Color:</label>
+                                <select id="mol-color-select" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 max-w-full">
+                                    <option value="plddt" selected>pLDDT Confidence (AlphaFold)</option>
+                                    <option value="ss">Secondary Structure</option>
+                                    <option value="spectrum">Rainbow (N → C)</option>
+                                    <option value="hydrophobicity">Hydrophobicity</option>
+                                </select>
+
+                                <label class="text-slate-400 sm:ml-2" for="mol-style-select">Style:</label>
+                                <select id="mol-style-select" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 max-w-full">
+                                    <option value="cartoon" selected>Cartoon</option>
+                                    <option value="surface">Surface + Cartoon</option>
+                                    <option value="stick">Ball &amp; Stick</option>
+                                    <option value="sphere">Spacefill</option>
+                                </select>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <button type="button" id="mol-zoom-mut-btn" class="hidden px-2.5 py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800/70 border border-rose-500/50 text-rose-200 font-semibold">🎯 Zoom Mutation</button>
+                                <button type="button" id="mol-spin-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">⟳ Spin</button>
+                                <button type="button" id="mol-reset-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">Reset</button>
+                                <button type="button" id="mol-png-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">📷 PNG</button>
+                                <a id="mol-pdb-dl" href="#" class="px-2.5 py-1.5 rounded-lg bg-sky-900/50 hover:bg-sky-800/60 border border-sky-500/40 text-sky-200 font-semibold">⬇ .PDB</a>
+                            </div>
+                        </div>
+
+                        <!-- pLDDT Confidence Legend -->
+                        <div id="plddt-legend" class="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
+                            <span class="font-semibold text-slate-300">pLDDT Confidence:</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#0053D6]"></span>Very High (≥90)</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#65CBF3]"></span>Confident (70–90)</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#FFDB13]"></span>Low (50–70)</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#FF7D45]"></span>Very Low (&lt;50)</span>
+                        </div>
+
+                        <div id="molecule-viewer" class="molecule-container border border-slate-800"></div>
+                        <div id="molecule-empty" class="hidden p-10 text-center bg-slate-950 rounded-xl border border-slate-800 text-slate-400 text-sm">
+                            No 3D coordinates were available for this submission (e.g., non-coding variant or structure service unavailable).
+                        </div>
+                        <p id="structure-note" class="text-xs text-slate-400"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel 3: Variants, Alignment & AlphaGenome -->
+            <div role="tabpanel" id="panel-variants" aria-labelledby="tab-variants" hidden="until-found">
+                <div class="gr-panel-body space-y-6">
+                    <div id="alphagenome-panel"></div>
+                    <div id="clinical-vep-panel"></div>
+                    <div id="mutations-biophysics-panel"></div>
+                    <div id="alignment-diff-panel"></div>
+                </div>
+            </div>
+
+            <!-- Panel 4: Function & QuickGO -->
+            <div role="tabpanel" id="panel-function" aria-labelledby="tab-function" hidden="until-found">
+                <div class="gr-panel-body space-y-6">
+                    <div id="uniprot-function-panel"></div>
+                    <div id="quickgo-panel"></div>
+                </div>
+            </div>
+
+            <!-- Panel 5: Human Protein Atlas (HPA) -->
+            <div role="tabpanel" id="panel-hpa" aria-labelledby="tab-hpa" hidden="until-found">
+                <div class="gr-panel-body space-y-6">
+                    <div id="hpa-panel"></div>
+                </div>
+            </div>
+
+            <!-- Panel 6: STRING PPI & Whole-Protein / DNA Biophysics -->
+            <div role="tabpanel" id="panel-network" aria-labelledby="tab-network" hidden="until-found">
+                <div class="gr-panel-body space-y-6">
+                    <div id="string-panel"></div>
+                    <div id="protparam-panel"></div>
+                    <div id="dna-orf-panel"></div>
+                </div>
+            </div>
+
+            <!-- Panel 7: Exports & Developer API -->
+            <div role="tabpanel" id="panel-export" aria-labelledby="tab-export" hidden="until-found">
+                <div class="gr-panel-body space-y-6" id="export-panel"></div>
+            </div>
+        </div>
+    </section>
 
 </div>
+{% endblock %}
 
-<!-- THE JAVASCRIPT LOGIC -->
-<script>
-    const form = document.getElementById('analyze-form');
-    const uploadSec = document.getElementById('upload-section');
-    const loadingSec = document.getElementById('loading-section');
-    const resultSec = document.getElementById('results-section');
-    const errorBanner = document.getElementById('error-banner');
-    const errorText = document.getElementById('error-text');
-    
-    // 3Dmol Viewer Instance
-    let viewer = null;
-
-    function showError(message) {
-        // Reset UI state
-        loadingSec.classList.add('hidden');
-        uploadSec.classList.remove('hidden');
-        
-        // Show error
-        errorText.innerText = message;
-        errorBanner.classList.remove('hidden');
-        
-        // Scroll to top
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        errorBanner.classList.add('hidden'); // Hide previous errors
-        
-        // 1. Get Data
-        const formData = new FormData(form);
-        const rawText = formData.get('raw_text');
-
-        // 2. Client-side Validation
-        if (!rawText || rawText.trim() === "") {
-            const textarea = form.querySelector('textarea');
-            textarea.classList.add('ring-2', 'ring-red-500', 'bg-red-900/10');
-            textarea.placeholder = "⚠️ Paste a sequence first!";
-            
-            setTimeout(() => {
-                textarea.classList.remove('ring-2', 'ring-red-500', 'bg-red-900/10');
-                textarea.placeholder = "ATGC...";
-            }, 2000);
-            return;
-        }
-        
-        // 3. UI Transition -> Loading
-        uploadSec.classList.add('hidden');
-        loadingSec.classList.remove('hidden');
-
-        try {
-            // 4. POST to API
-            const response = await fetch('/api/analyze/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': formData.get('csrfmiddlewaretoken')
-                },
-                body: JSON.stringify({ raw_text: rawText })
-            });
-            
-            const data = await response.json();
-            
-            if (!response.ok) {
-                throw new Error(data.error || "Server rejected the request.");
-            }
-
-            // 5. Start Polling
-            pollStatus(data.id);
-
-        } catch (err) {
-            showError(err.message);
-        }
-    });
-
-    async function loadHistory(uuid) {
-        // 1. UI Feedback: Show loading screen immediately
-        uploadSec.classList.add('hidden');
-        resultSec.classList.add('hidden'); // Hide current results if any
-        loadingSec.classList.remove('hidden');
-        
-        // Scroll to top
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-
-        try {
-            // 2. Fetch the data directly (No polling needed, it's done)
-            const res = await fetch(`/api/status/${uuid}/`);
-            
-            if (!res.ok) throw new Error("Could not fetch project history.");
-            
-            const data = await res.json();
-
-            // 3. Render
-            if (data.status === 'COMPLETED') {
-                renderResults(data);
-            } else if (data.status === 'PROCESSING') {
-                // If they clicked a pending one, start polling
-                pollStatus(uuid);
-            } else {
-                showError("This analysis failed or is corrupted.");
-            }
-
-        } catch (err) {
-            showError(err.message);
-        }
-    }
-
-    async function pollStatus(uuid) {
-        const interval = setInterval(async () => {
-            try {
-                const res = await fetch(`/api/status/${uuid}/`);
-                const data = await res.json();
-
-                if (data.status === 'COMPLETED') {
-                    clearInterval(interval);
-                    renderResults(data);
-                } else if (data.status === 'FAILED') {
-                    clearInterval(interval);
-                    showError("Analysis Failed. Please check if the sequence is valid DNA.");
-                }
-            } catch (err) {
-                clearInterval(interval);
-                showError("Network Error: Could not check status.");
-            }
-        }, 2000); 
-    }
-
-    async function renderResults(data) {
-        loadingSec.classList.add('hidden');
-        resultSec.classList.remove('hidden');
-
-        document.getElementById('res-organism').innerText = data.organism || "Unknown Organism";
-        document.getElementById('res-id').innerText = `ID: ${data.id}`;
-        
-        // Inject Markdown Report
-        if (data.report && data.report.text) {
-             document.getElementById('res-text').innerHTML = marked.parse(data.report.text);
-        }
-
-        // Render 3D Structure
-        if (data.pdb_data) {
-            if (!viewer) {
-                viewer = $3Dmol.createViewer(document.getElementById('molecule-viewer'), {
-                    backgroundColor: 'white' // Or 'black' for dark mode viewer
-                });
-            }
-            viewer.clear(); // Clear previous models if re-used
-            viewer.addModel(data.pdb_data, "pdb");
-            viewer.setStyle({}, { cartoon: { color: 'spectrum' } });
-            viewer.zoomTo();
-            viewer.render();
-        }
-    }
-</script>
+{% block extra_scripts %}
+<script src="{% static 'js/workbench.js' %}" defer></script>
 {% endblock %}

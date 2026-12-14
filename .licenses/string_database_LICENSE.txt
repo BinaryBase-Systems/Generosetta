@@ -1,0 +1,2 @@
+Notified user to review STRING database access terms at https://string-db.org/cgi/access
+Timestamp: 2026-12-14T12:58:56Z

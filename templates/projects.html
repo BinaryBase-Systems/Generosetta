@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+
+{% block title %}My Projects | GeneRosetta 2.0{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto space-y-8">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-bold text-white">Research Workspace</h1>
+            <p class="text-slate-400 text-sm mt-1">Search your saved analyses, manage share links, and grab your REST API token.</p>
+        </div>
+        <a href="{% url 'home' %}" class="inline-flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-500 text-white px-4 py-2.5 rounded-lg text-sm font-semibold transition">
+            + New Analysis
+        </a>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <search>
+        <form method="get" action="{% url 'projects_dashboard' %}" class="bg-slate-900 border border-slate-800 p-4 rounded-xl flex flex-col sm:flex-row gap-3">
+            <label for="project-search" class="visually-hidden">Search projects</label>
+            <input id="project-search" type="search" name="q" value="{{ query }}"
+                   placeholder="Search by title, gene (TP53), UniProt ID, or organism..."
+                   class="gr-input flex-grow">
+            <label for="project-status" class="visually-hidden">Filter by status</label>
+            <select id="project-status" name="status" class="gr-input sm:w-44">
+                <option value="">All Statuses</option>
+                <option value="COMPLETED" {% if status_filter == 'COMPLETED' %}selected{% endif %}>Completed</option>
+                <option value="PROCESSING" {% if status_filter == 'PROCESSING' %}selected{% endif %}>Processing</option>
+                <option value="FAILED" {% if status_filter == 'FAILED' %}selected{% endif %}>Failed</option>
+            </select>
+            <button type="submit" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition">
+                Filter
+            </button>
+        </form>
+    </search>
+
+    <!-- Projects Table -->
+    <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+        {% if projects %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-slate-950/70 text-slate-400 text-xs uppercase border-b border-slate-800">
+                    <tr>
+                        <th class="px-5 py-3.5">Project</th>
+                        <th class="px-5 py-3.5">Organism / Gene</th>
+                        <th class="px-5 py-3.5">Type</th>
+                        <th class="px-5 py-3.5">Status</th>
+                        <th class="px-5 py-3.5">Sharing</th>
+                        <th class="px-5 py-3.5">Created</th>
+                        <th class="px-5 py-3.5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/70">
+                    {% for project in projects %}
+                    <tr id="proj-row-{{ project.id }}" class="hover:bg-slate-800/40 transition">
+                        <td class="px-5 py-3.5">
+                            <a href="{% url 'project_detail' project.id %}" class="font-semibold text-white hover:text-sky-400 transition block max-w-xs truncate">
+                                {{ project.title|default:"Untitled Analysis" }}
+                            </a>
+                            <span class="font-mono text-xs text-slate-500">{{ project.id|stringformat:".8s" }}</span>
+                        </td>
+                        <td class="px-5 py-3.5">
+                            <div class="text-slate-200">{{ project.result.organism|default:"—" }}</div>
+                            {% if project.result.gene_symbol %}
+                            <span class="text-xs font-mono text-emerald-400">{{ project.result.gene_symbol }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-5 py-3.5">
+                            <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-xs font-mono">{{ project.input_type }}</span>
+                        </td>
+                        <td class="px-5 py-3.5">
+                            {% if project.status == 'COMPLETED' %}
+                            <span class="text-emerald-400 text-xs font-semibold">● Completed</span>
+                            {% elif project.status == 'FAILED' %}
+                            <span class="text-rose-400 text-xs font-semibold">● Failed</span>
+                            {% else %}
+                            <span class="text-amber-400 text-xs font-semibold">● {{ project.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-5 py-3.5 text-xs">
+                            {% if project.is_public %}
+                            <span class="text-sky-300">Public Link</span>
+                            {% else %}
+                            <span class="text-slate-500">Private</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-5 py-3.5 text-xs text-slate-400">{{ project.created_at|timesince }} ago</td>
+                        <td class="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+                            <a href="{% url 'project_detail' project.id %}" class="text-sky-400 hover:underline text-xs font-medium">Open</a>
+                            <button type="button" data-delete-id="{{ project.id }}" class="delete-project-btn text-rose-400 hover:text-rose-300 text-xs font-medium">
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-12 text-center text-slate-400">
+            <p class="text-lg font-semibold text-slate-200 mb-1">No matching analyses yet</p>
+            <p class="text-sm mb-4">Launch your first sequence, VCF, or gene analysis from the workbench.</p>
+            <a href="{% url 'home' %}" class="inline-block bg-sky-600 hover:bg-sky-500 text-white px-4 py-2 rounded-lg text-sm font-semibold">Open Workbench</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Programmatic API Token Panel -->
+    <details class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <summary class="cursor-pointer font-semibold text-slate-200 text-sm flex items-center justify-between">
+            <span>🔑 Programmatic REST API Token (for Python / Snakemake / Nextflow)</span>
+            <span class="text-xs text-sky-400">Expand</span>
+        </summary>
+        <div class="mt-4 space-y-3 text-sm">
+            <p class="text-slate-400 text-xs">Include <code class="text-sky-300">Authorization: Token &lt;key&gt;</code> in API requests. Explore endpoints in <a href="{% url 'api-docs' %}" class="text-sky-400 underline">Swagger UI</a>.</p>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input id="api-token-field" type="text" readonly value="{{ api_token }}" class="gr-input font-mono text-xs flex-grow">
+                <button type="button" id="copy-token-btn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 rounded-lg text-xs font-semibold text-white">Copy</button>
+                <button type="button" id="rotate-token-btn" class="bg-amber-900/50 hover:bg-amber-800/60 border border-amber-500/40 px-4 py-2 rounded-lg text-xs font-semibold text-amber-200">Rotate Token</button>
+            </div>
+        </div>
+    </details>
+</div>
+{% csrf_token %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+  document.querySelectorAll('.delete-project-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.deleteId;
+      if (!confirm('Delete this analysis permanently?')) return;
+      const res = await fetch(`/api/projects/${id}/`, {
+        method: 'DELETE',
+        headers: { 'X-CSRFToken': csrfToken },
+      });
+      if (res.ok) {
+        document.getElementById(`proj-row-${id}`)?.remove();
+      }
+    });
+  });
+
+  const tokenField = document.getElementById('api-token-field');
+  document.getElementById('copy-token-btn')?.addEventListener('click', async () => {
+    if (!tokenField) return;
+    await navigator.clipboard.writeText(tokenField.value);
+    const b = document.getElementById('copy-token-btn');
+    b.textContent = 'Copied!';
+    setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+  });
+
+  document.getElementById('rotate-token-btn')?.addEventListener('click', async () => {
+    if (!confirm('Rotate your API token? Previous tokens will stop working immediately.')) return;
+    const res = await fetch('/api/token/', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': csrfToken },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (tokenField) tokenField.value = data.token;
+    }
+  });
+</script>
+{% endblock %}

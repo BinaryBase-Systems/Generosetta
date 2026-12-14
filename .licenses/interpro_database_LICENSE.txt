@@ -1,0 +1,2 @@
+Notified user to review EMBL-EBI InterPro terms of use at https://www.ebi.ac.uk/interpro/ and https://www.ebi.ac.uk/about/terms-of-use/
+Timestamp: 2026-12-14T12:58:56Z

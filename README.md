@@ -1,173 +1,89 @@
-```markdown
-# 🧬 GeneRosetta
+# 🧬 GeneRosetta 2.0
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-generosetta.cloud-blue?style=for-the-badge&logo=google-chrome)](https://generosetta.cloud)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/EmediongFrancis/GeneRosetta/deploy.yml?style=for-the-badge)](https://github.com/EmediongFrancis/GeneRosetta/actions)
+[![Live App](https://img.shields.io/badge/Live_App-generosetta.binarybase.systems-0284c7?style=for-the-badge&logo=google-chrome)](https://generosetta.binarybase.systems)
+[![Open Sourced By](https://img.shields.io/badge/BinaryBase_Systems-Open_Source-10b981?style=for-the-badge&logo=github)](https://github.com/BinaryBase-Systems/Generosetta)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/BinaryBase-Systems/Generosetta/deploy.yml?style=for-the-badge)](https://github.com/BinaryBase-Systems/Generosetta/actions)
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python)](https://www.python.org/)
-[![Django](https://img.shields.io/badge/Django-5.0-092E20?style=for-the-badge&logo=django)](https://www.djangoproject.com/)
+[![Django](https://img.shields.io/badge/Django-5.2-092E20?style=for-the-badge&logo=django)](https://www.djangoproject.com/)
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?style=for-the-badge&logo=docker)](https://www.docker.com/)
 
 > **From Raw Sequence to Biological Story.**
-> *A species-agnostic BioSaaS platform that transforms raw genomic data into interactive 3D protein structures and natural-language clinical reports.*
+> *An open-source, species-agnostic multi-omics bioinformatics workbench by **[BinaryBase Systems](https://github.com/BinaryBase-Systems)** — transforming DNA/RNA/protein sequences, VCFs, HGVS variants, rsIDs, and gene accessions into interactive 3D structures, domain tracks, QuickGO ontologies, Human Protein Atlas expression profiles, AlphaGenome regulatory insights, and publication-ready reports.*
 
 ---
 
-## 📖 The Problem
-Bioinformatics is gatekept by complexity. Traditional tools are command-line based, output obscure codes (e.g., `p.Trp53Arg`), and require a PhD to interpret. Generative AI tools (LLMs) can explain data, but they often "hallucinate" scientific facts, making them dangerous for clinical use.
+## Core Capabilities
 
-## 💡 The Solution
-**GeneRosetta** acts as a deterministic "Universal Translator." It uses a hardcoded **Biophysical Engine**—not an LLM—to calculate precise molecular changes. It orchestrates a suite of global APIs to visualize and explain DNA sequences instantly.
-
----
-
-## 📸 Screenshots
-
-| **Frictionless Upload** | **Interactive 3D Structure** |
-|:---:|:---:|
-| *Drag-and-drop FASTA/VCF or paste raw DNA* | *Real-time rendering via ESMFold & 3Dmol.js* |
-| ![Upload Screen](screenshots/upload.png) | ![Result Screen](screenshots/result.png) |
-
-*(Note: If screenshots aren't loading, please view the `screenshots/` folder)*
+* **Multi-Modal Biological Intake:** Drag-and-drop or paste **DNA/RNA/Protein FASTA**, **multi-variant VCFs**, **genomic coordinates (`chr17:7674220:C>T`)**, **dbSNP rsIDs (`rs28934576`)**, **HGVS (`NM_000546.6:c.743G>A`, `TP53 p.R248Q`)**, or **Gene/UniProt/Ensembl accessions**.
+* **6-Frame ORF Finder & Auto-Mutation Caller:** Organism-aware NCBI genetic code selection (Standard, Bacterial Table 11, Mitochondrial Table 2), GC%/CpG/restriction enzyme mapping, and BLOSUM62 pairwise alignment against canonical UniProt Swiss-Prot sequences to automatically call missense/nonsense/indel mutations from raw FASTA.
+* **Multi-Database Scientific Enrichment (Concurrent & Cached):**
+  * **UniProtKB (Swiss-Prot prioritized):** Function, catalytic activity, active/binding sites, canonical sequence, cross-references.
+  * **EMBL-EBI QuickGO:** Experimental-prioritized Gene Ontology terms (Biological Process, Molecular Function, Cellular Component) with ECO evidence badges.
+  * **Human Protein Atlas (HPA):** Spatial subcellular localization, normal-tissue IHC protein expression, RNA tissue specificity, and RNA–protein verification reliability.
+  * **AlphaGenome (Research Use Only):** Automatic **AlphaGenome Atlas** & **Ref vs. Alt Track Prediction** deep-links (RNA-seq, DNase, ChIP-TF, Splice Junctions), plus live **AlphaGenome Variant Impact (AVI)** scoring when `ALPHAGENOME_API_KEY` is configured.
+  * **Ensembl REST & VEP:** GRCh38/GRCh37 resolution, MANE Select transcripts, **AlphaMissense**, SIFT, PolyPhen-2, Conservation, and LOEUF.
+  * **NCBI ClinVar & gnomAD v4:** Germline classifications with review star ratings, disease traits, gene constraint (`pLI`, `LOEUF`), and population allele frequency.
+  * **EMBL-EBI InterPro & STRING:** Interactive **1D SVG Domain & Mutation Track** synced with 3Dmol.js + species-aware protein-protein interaction network.
+* **3-Tier 3D Protein Structure Waterfall:** **AlphaFold DB v4** (full-length, pLDDT-colored) → **RCSB PDB** (experimental) → **Meta ESMFold** (de novo fallback) + **3D residue burial (10 Å Cα neighbor density)** and local pLDDT calculations.
+* **Flexible Auth & Workspace:** **Guest Mode** (with automatic session-project claiming when you sign in), **Email & Password**, and **Google OAuth2** (PKCE + CSRF-protected POST), full searchable **Projects Dashboard**, explicit Public/Private permalinks, **JSON/Markdown/PDB/FASTA/CSV exports**, and **Swagger/OpenAPI docs (`/api/docs/`)**.
 
 ---
 
-## 🏗 System Architecture
+## Quickstart (Local Development)
 
-GeneRosetta is architected as an **Asynchronous Distributed System** to handle heavy biological computations without blocking the user experience.
-
-```mermaid
-graph TD
-    User[User / Browser] -->|HTTPS| Nginx[Global Nginx Proxy]
-    Nginx -->|Proxy Pass| Gunicorn[Django App Service]
-    
-    subgraph "Docker Network"
-        Gunicorn -->|Save Request| DB[(PostgreSQL)]
-        Gunicorn -->|Push Task| Redis[Redis Broker]
-        Redis -->|Pop Task| Worker[Celery Worker]
-    end
-    
-    subgraph "The Bio-Engine (Worker)"
-        Worker -->|Step 1: Identify| BLAST[NCBI BLAST API]
-        Worker -->|Step 2: Route| Router{Bio-Router}
-        
-        Router -->|Human| ClinVar[NCBI ClinVar API]
-        Router -->|Universal| UniProt[UniProt KB API]
-        Router -->|Unknown| Physics[Biophysical Engine]
-        
-        Worker -->|Step 3: Fold| ESM[ESMFold API]
-    end
-    
-    Worker -->|Update Status| DB
-    User -->|Poll Status (HTMX)| Gunicorn
-```
-
-### Key Technical Differentiators
-
-1.  **Intelligent "Bio-Router" (Strategy Pattern)**
-    The system does not assume the input. It first "fingerprints" the organism.
-    *   **IF Human:** Routes to the *Clinical Strategy* (Queries ClinVar for disease pathogenicity).
-    *   **IF Dog/Bacteria/Virus:** Routes to the *Universal Strategy* (Queries UniProt for biological function).
-    *   **IF Unknown:** Routes to the *Fallback Strategy* (Calculates pure physics: Mass/Charge/Hydropathy deltas).
-
-2.  **Deterministic Narrative Engine**
-    Instead of using ChatGPT, I built a logic engine based on the **Kyte-Doolittle Scale**. It mathematically calculates if a mutation destabilizes a protein (e.g., "Hydrophobic Core exposed to Water") and generates the text report programmatically. Zero hallucinations.
-
-3.  **Asynchronous Pipeline**
-    NCBI BLAST queries can take 30-60 seconds. The app uses **Celery & Redis** to offload this processing. The frontend uses **HTMX** to poll for status updates, ensuring the UI never freezes.
-
----
-
-## 🚀 Core Features
-
-*   **🧬 Species Agnostic:** Works on Humans, Bacteria, Viruses, and Animals.
-*   **🔓 Guest Mode:** Immediate access without login.
-*   **🔐 Google SSO:** Seamless authentication to save project history.
-*   **⚛️ 3D Visualization:** In-browser rendering of PDB structures using WebGL.
-*   **🛡️ Production Security:** Dockerized, SSL-secured (Let's Encrypt), and protected against CSRF/Host-Header attacks.
-
----
-
-## 🛠️ Tech Stack
-
-### Backend
-*   **Framework:** Django 5.0 & Django REST Framework (DRF)
-*   **Task Queue:** Celery 5.3 + Redis 7
-*   **Database:** PostgreSQL 15
-*   **Bioinformatics:** Biopython (SeqIO, BLAST, Entrez)
-
-### Frontend
-*   **Template Engine:** Django Templates
-*   **Styling:** Tailwind CSS
-*   **Interactivity:** HTMX (Polling) & Vanilla JS
-*   **Visualization:** 3Dmol.js & Marked.js
-
-### Infrastructure (DevOps)
-*   **Containerization:** Docker & Docker Compose
-*   **CI/CD:** GitHub Actions (Auto-build & Deploy to VPS)
-*   **Server:** Linux VPS (Ubuntu) + Nginx Reverse Proxy
-
----
-
-## 📦 Local Installation
-
-To run GeneRosetta locally for development:
-
-### Prerequisites
-*   Docker & Docker Compose
-*   *OR* Python 3.10+ and Redis installed locally
-
-### Option A: Docker (Recommended)
 ```bash
-# 1. Clone the repo
-git clone https://github.com/EmediongFrancis/GeneRosetta.git
-cd GeneRosetta
+# 1. Clone and create Python 3.13 environment
+git clone https://github.com/BinaryBase-Systems/Generosetta.git
+cd Generosetta
+uv venv --python 3.13 .venv
+uv pip install --python .venv/bin/python -r requirements-dev.txt
 
-# 2. Create .env file
+# 2. Configure environment
 cp .env.example .env
-# (Update .env with your credentials)
 
-# 3. Build and Run
-docker compose up --build
+# 3. Run migrations & start locally with SQLite + eager inline Celery
+USE_SQLITE=1 DEBUG=True CELERY_TASK_ALWAYS_EAGER=True .venv/bin/python manage.py migrate
+USE_SQLITE=1 DEBUG=True CELERY_TASK_ALWAYS_EAGER=True .venv/bin/python manage.py runserver
 ```
-Visit `http://127.0.0.1:8000`
 
-### Option B: Manual Setup
+Visit `http://127.0.0.1:8000/` for the Workbench and `http://127.0.0.1:8000/api/docs/` for Swagger UI.
+
+### Configuring Google OAuth2
+
+1. Create an OAuth 2.0 Web Application client in Google Cloud Console.
+2. Add Authorized Redirect URIs:
+   * Local: `http://127.0.0.1:8000/accounts/google/login/callback/`
+   * Production: `https://generosetta.binarybase.systems/accounts/google/login/callback/`
+3. Set `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in `.env` (or your VPS environment). The Google login button activates automatically once both keys are present.
+
+### Enabling Live AlphaGenome AVI Scoring (Optional)
+
+AlphaGenome Atlas deep-links work out of the box with zero API key. To enable live AVI scoring, register for a Research Use Only key at [deepmind.google.com/science/alphagenome](https://deepmind.google.com/science/alphagenome/), install the `alphagenome` SDK, and set `ALPHAGENOME_API_KEY` in `.env`.
+
+---
+
+## Docker Deployment
+
 ```bash
-# 1. Environment
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+# Local full-stack Docker (PostgreSQL + Redis + Celery + Gunicorn + Nginx)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
 
-# 2. Database
-# Ensure PostgreSQL is running and credentials are in .env
-python manage.py migrate
+Production runs at **[generosetta.binarybase.systems](https://generosetta.binarybase.systems)** and deploys via `.github/workflows/deploy.yml` after Ruff linting, Django system/migration checks, and the automated test suite pass.
 
-# 3. Redis
-# Ensure Redis is running on port 6379
+---
 
-# 4. Run Services (Needs two terminals)
-# Terminal 1:
-python manage.py runserver
-# Terminal 2:
-celery -A config worker --loglevel=info
+## Testing & Linting
+
+```bash
+USE_SQLITE=1 DEBUG=True .venv/bin/python manage.py test --verbosity=2
+.venv/bin/ruff check .
 ```
 
 ---
 
-## 🔗 APIs Used
-*   **NCBI BLAST:** Species Identification.
-*   **NCBI E-utilities (ClinVar):** Human clinical variant data.
-*   **UniProt KB:** Universal protein function data.
-*   **ESMFold (Meta AI):** Protein structure prediction.
+## Attribution & License
 
----
+Open-sourced under the [MIT License](LICENSE) by **[BinaryBase Systems](https://github.com/BinaryBase-Systems)**. Created with love by **Emediong "Bendito" Francis** ([GitHub](https://github.com/EmediongFrancis) · [LinkedIn](https://linkedin.com/in/emediongfrancis)).
 
-## 👨‍💻 Author
-
-**Emediong "Bendito" Francis**
-*   *Links:* [GitHub](https://github.com/EmediongFrancis) | [LinkedIn](https://linkedin.com/in/emediongfrancis) | [Email](mailto:emediongfrancis@gmail.com)
-*   *Project Type:* Advanced Backend Engineering
-
----
-*Built with ❤️ and Python.*
-```
+*Research Use Only: GeneRosetta integrates public scientific databases (NCBI, UniProt, EMBL-EBI QuickGO & InterPro, Human Protein Atlas, Ensembl, gnomAD, STRING, AlphaFold DB, ESMFold, and AlphaGenome) for research and educational use and is not intended for clinical diagnosis or medical advice.*

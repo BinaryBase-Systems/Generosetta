@@ -1,99 +1,154 @@
+{% load static %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GeneRosetta | BioSaaS</title>
-    
-    <!-- Tailwind CSS (Styling) -->
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>{% block title %}GeneRosetta 2.0 | BinaryBase Systems Bioinformatics Workbench{% endblock %}</title>
+    <meta name="description" content="Open-sourced by BinaryBase Systems. Species-agnostic bioinformatics workbench turning DNA, RNA, protein sequences, VCFs, and variants into 3D structures, domain tracks, QuickGO ontologies, Human Protein Atlas expression, and AlphaGenome regulatory insights.">
+    <link rel="canonical" href="https://generosetta.binarybase.systems/">
+    <meta property="og:site_name" content="GeneRosetta by BinaryBase Systems">
+    <meta property="og:url" content="https://generosetta.binarybase.systems/">
+    <meta property="og:title" content="GeneRosetta 2.0 — From Raw Sequence to Biological Story">
+    <meta property="og:description" content="Open-sourced by BinaryBase Systems. Automated ORF finding, reference-aligned variant calling, AlphaFold/ESMFold 3D visualization, QuickGO, Human Protein Atlas, Ensembl VEP, ClinVar, gnomAD, InterPro, STRING, and AlphaGenome.">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><text y='50' font-size='50'>🧬</text></svg>">
+
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    
-    <!-- HTMX (AJAX Polling) -->
-    <script src="https://unpkg.com/htmx.org@1.9.6"></script>
 
-    <!-- Marked.js (Markdown Parser) -->
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    
-    <!-- 3Dmol.js (The Molecule Viewer) -->
-    <script src="https://3dmol.org/build/3Dmol-min.js"></script>
+    <!-- Custom GeneRosetta Styles (Markdown typography, accessible tabs, 3D viewer, forms) -->
+    <link rel="stylesheet" href="{% static 'css/generosetta.css' %}">
 
-    <style>
-        .molecule-container {
-            width: 100%;
-            height: 500px;
-            position: relative;
-            background: #f3f4f6;
-            border-radius: 0.5rem;
-        }
-        /* Custom scrollbar for a cleaner look */
-        ::-webkit-scrollbar {
-            width: 8px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #0f172a; 
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #334155; 
-            border-radius: 4px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #475569; 
-        }
-    </style>
+    <!-- Version-pinned external visualization & safe Markdown subresources -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/3dmol@2.4.2/build/3Dmol-min.js" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+
     <!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-HTR3JSDCHW"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-
-  gtag('config', 'G-HTR3JSDCHW');
-</script>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-HTR3JSDCHW"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-HTR3JSDCHW');
+    </script>
 </head>
-<body class="bg-slate-900 text-white font-sans min-h-screen flex flex-col">
-    
-    <!-- Fixed Navbar with Blur Effect -->
-    <nav class="p-4 border-b border-slate-700 flex justify-between items-center backdrop-blur-md bg-slate-900/80 fixed w-full z-50 top-0 transition-all duration-300">
-        <a href="{% url 'home' %}" class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-emerald-400 hover:opacity-80 transition cursor-pointer flex items-center gap-2">
-            🧬 GeneRosetta
-        </a>
-        
-        <div class="flex items-center gap-4">
-            {% if user.is_authenticated %}
-                <!-- User is Logged In -->
-                <div class="flex items-center gap-4">
-                    <div class="hidden md:flex flex-col items-end">
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col antialiased">
+
+    <!-- Fixed Navbar -->
+    <header class="border-b border-slate-800/90 backdrop-blur-md bg-slate-950/85 fixed w-full z-50 top-0">
+        <nav aria-label="Main navigation" class="container mx-auto px-3 sm:px-4 h-16 flex justify-between items-center gap-2 sm:gap-4">
+            <div class="flex items-center gap-3 sm:gap-6 min-w-0">
+                <a href="{% url 'home' %}" class="text-base sm:text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-sky-400 to-emerald-400 hover:opacity-90 transition flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <span aria-hidden="true">🧬</span>
+                    <span>GeneRosetta</span>
+                    <span class="hidden sm:inline-block text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">2.0</span>
+                </a>
+                <div class="hidden md:flex items-center gap-5 text-sm text-slate-300">
+                    <a href="{% url 'home' %}" class="hover:text-sky-300 transition">Workbench</a>
+                    {% if user.is_authenticated %}
+                    <a href="{% url 'projects_dashboard' %}" class="hover:text-sky-300 transition">My Projects</a>
+                    {% endif %}
+                    <a href="{% url 'api-docs' %}" class="hover:text-sky-300 transition">API Docs</a>
+                    <a href="https://github.com/BinaryBase-Systems/Generosetta" target="_blank" rel="noopener noreferrer" class="hover:text-sky-300 transition">GitHub</a>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                {% if user.is_authenticated %}
+                    <div class="hidden lg:flex flex-col items-end leading-tight">
                         <span class="text-slate-200 text-sm font-medium">{{ user.email }}</span>
-                        <span class="text-emerald-400 text-xs">Pro Member</span>
+                        <span class="text-emerald-400 text-xs">{{ user.institution|default:"Researcher Account" }}</span>
                     </div>
-                    <!-- Logout Button -->
                     <form method="post" action="{% url 'account_logout' %}">
                         {% csrf_token %}
-                        <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm transition border border-slate-600 hover:border-slate-500">
+                        <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-slate-100 px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition border border-slate-700">
                             Logout
                         </button>
                     </form>
-                </div>
+                {% else %}
+                    <span class="text-slate-400 text-xs hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        Guest Mode
+                    </span>
+                    <a href="{% url 'account_login' %}" class="hidden sm:inline-block text-slate-200 hover:text-white px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition">
+                        Sign In
+                    </a>
+                    <a href="{% url 'account_signup' %}" class="bg-sky-600 hover:bg-sky-500 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold shadow-lg shadow-sky-500/20 transition whitespace-nowrap">
+                        Sign Up
+                    </a>
+                {% endif %}
+
+                <!-- Mobile Menu Toggle -->
+                <button type="button"
+                        id="mobile-nav-toggle"
+                        aria-expanded="false"
+                        aria-controls="mobile-nav-menu"
+                        aria-label="Toggle navigation menu"
+                        class="md:hidden inline-flex items-center justify-center p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Mobile Dropdown Nav -->
+        <div id="mobile-nav-menu" class="hidden md:hidden border-t border-slate-800 bg-slate-950/95 px-4 py-3 space-y-2 text-sm">
+            <a href="{% url 'home' %}" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-slate-800/80 transition">🧬 Workbench</a>
+            {% if user.is_authenticated %}
+            <a href="{% url 'projects_dashboard' %}" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-slate-800/80 transition">📁 My Projects</a>
             {% else %}
-                <!-- User is Guest -->
-                <span class="text-slate-500 text-sm hidden md:block">Guest Mode</span>
-                <a href="{% url 'account_login' %}" class="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-lg text-sm font-bold shadow-lg shadow-blue-500/20 transition hover:-translate-y-0.5 transform">
-                    Sign In / History
-                </a>
+            <a href="{% url 'account_login' %}" class="block py-2 px-3 rounded-lg text-sky-300 hover:bg-slate-800/80 transition">🔑 Sign In</a>
             {% endif %}
+            <a href="{% url 'api-docs' %}" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-slate-800/80 transition">⚡ API Docs</a>
+            <a href="https://github.com/BinaryBase-Systems/Generosetta" target="_blank" rel="noopener noreferrer" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-slate-800/80 transition">🐙 Open Source (BinaryBase Systems)</a>
         </div>
-    </nav>
+    </header>
 
     <!-- Main Content -->
-    <!-- Added pt-24 (Padding Top) to account for fixed navbar height -->
-    <main class="container mx-auto p-4 pt-28 flex-grow">
+    <main class="container mx-auto px-3 sm:px-4 pt-20 sm:pt-24 pb-12 flex-grow min-w-0">
+        {% if messages %}
+        <div class="max-w-5xl mx-auto mb-6 space-y-2" role="status" aria-live="polite">
+            {% for message in messages %}
+            <div class="p-3.5 rounded-lg border text-sm {% if 'error' in message.tags %}bg-rose-950/60 border-rose-500/50 text-rose-200{% else %}bg-sky-950/60 border-sky-500/40 text-sky-200{% endif %}">
+                {{ message }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
         {% block content %}{% endblock %}
     </main>
 
-    <!-- Simple Footer -->
-    <footer class="border-t border-slate-800 mt-12 py-6 text-center text-slate-500 text-sm">
-        <p>&copy; {% now "Y" %} GeneRosetta. With love from Bendito 💚</p>
+    <!-- Footer with BinaryBase Systems & Scientific Provenance Attribution -->
+    <footer class="border-t border-slate-800/80 mt-auto py-6 text-center text-slate-500 text-xs px-4">
+        <div class="container mx-auto space-y-2">
+            <p class="text-slate-300">
+                &copy; {% now "Y" %} <strong>GeneRosetta</strong> · Open-sourced by
+                <a href="https://github.com/BinaryBase-Systems" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-semibold">BinaryBase Systems</a>
+                · With love from Bendito 💚
+            </p>
+            <p class="text-slate-500 max-w-4xl mx-auto leading-relaxed">
+                Powered by NCBI BLAST/ClinVar · UniProt · EMBL-EBI QuickGO &amp; InterPro · Human Protein Atlas · Ensembl VEP · gnomAD · STRING · AlphaFold DB · ESMFold · AlphaGenome Atlas (Research Use Only — not for clinical diagnosis).
+            </p>
+        </div>
     </footer>
 
+    <script>
+      const mobileToggle = document.getElementById('mobile-nav-toggle');
+      const mobileMenu = document.getElementById('mobile-nav-menu');
+      if (mobileToggle && mobileMenu) {
+        mobileToggle.addEventListener('click', () => {
+          const isOpen = !mobileMenu.classList.contains('hidden');
+          mobileMenu.classList.toggle('hidden', isOpen);
+          mobileToggle.setAttribute('aria-expanded', String(!isOpen));
+        });
+      }
+    </script>
+    {% block extra_scripts %}{% endblock %}
 </body>
 </html>

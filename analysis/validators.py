@@ -1,19 +1,19 @@
 import os
 from django.core.exceptions import ValidationError
 
+VALID_EXTENSIONS = {".fasta", ".fa", ".fna", ".faa", ".fas", ".seq", ".txt", ".vcf"}
+MAX_UPLOAD_BYTES = 250 * 1024  # 250 KB
+
+
 def validate_file_extension(value):
-    """
-    Ensures the file ends with .fasta, .txt, or .vcf.
-    """
-    ext = os.path.splitext(value.name)[1]  # [0] returns path+filename
-    valid_extensions = ['.fasta', '.txt', '.vcf']
-    if not ext.lower() in valid_extensions:
-        raise ValidationError('Unsupported file extension. Allowed: .fasta, .txt, .vcf')
+    """Ensures uploaded sequence/variant files have a supported bioinformatics extension."""
+    ext = os.path.splitext(value.name)[1].lower()
+    if ext not in VALID_EXTENSIONS:
+        allowed = ", ".join(sorted(VALID_EXTENSIONS))
+        raise ValidationError(f"Unsupported file extension '{ext}'. Allowed: {allowed}")
+
 
 def validate_file_size(value):
-    """
-    Limits file size to 50KB to prevent server overload.
-    """
-    limit = 50 * 1024  # 50 KB
-    if value.size > limit:
-        raise ValidationError('File too large. Size should not exceed 50 KB.')
+    """Limits uploaded file size to 250 KB for fast gene/variant-level analysis."""
+    if value.size > MAX_UPLOAD_BYTES:
+        raise ValidationError("File too large. Size must not exceed 250 KB.")

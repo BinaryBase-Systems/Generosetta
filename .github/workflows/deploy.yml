@@ -1,16 +1,56 @@
-name: Deploy to VPS
+name: CI & Deploy to VPS
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
 
 env:
   REGISTRY: ghcr.io
-  # We will override this with the lowercase version in the steps below
-  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  ci:
+    name: Lint, Django Checks & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint with Ruff
+        run: ruff check .
+
+      - name: Django system & migration checks
+        env:
+          USE_SQLITE: "1"
+          DEBUG: "True"
+          SECRET_KEY: "ci-test-secret-key"
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+
+      - name: Run automated test suite
+        env:
+          USE_SQLITE: "1"
+          DEBUG: "True"
+          SECRET_KEY: "ci-test-secret-key"
+          CELERY_TASK_ALWAYS_EAGER: "True"
+        run: python manage.py test --verbosity=2
+
   build-and-push:
+    name: Build & Push Docker Image
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -18,38 +58,55 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      # --- FIX START: Force Lowercase Image Name ---
       - name: Lowercase Repo Name
-        run: echo "IMAGE_NAME=${GITHUB_REPOSITORY,,}" >> $GITHUB_ENV
-      # --- FIX END ---
+        run: echo "IMAGE_NAME=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
-      - name: Log in to the Container registry
-        uses: docker/login-action@v2
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v4
+        uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          # Use the lowercase env variable we created above
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
 
   deploy:
+    name: Deploy to Production VPS
     needs: build-and-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
+      - name: Check deployment secrets
+        id: check_secrets
+        env:
+          VPS_HOST: ${{ secrets.HOST }}
+          VPS_USER: ${{ secrets.USERNAME }}
+          VPS_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          if [ -n "$VPS_HOST" ] && [ -n "$VPS_USER" ] && [ -n "$VPS_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping VPS deploy: HOST/USERNAME/SSH_PRIVATE_KEY secrets are not set on this repository."
+          fi
 
-      - name: Copy Nginx Config to VPS
-        uses: appleboy/scp-action@master
+      - name: Checkout repository
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Copy Nginx & Compose Config to VPS
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
@@ -58,28 +115,36 @@ jobs:
           target: "/opt/generosetta"
 
       - name: SSH and Deploy
-        uses: appleboy/ssh-action@master
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_ACTOR: ${{ github.actor }}
+          REPO_SLUG: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
+          envs: GHCR_TOKEN,GHCR_ACTOR,REPO_SLUG,COMMIT_SHA
           script: |
+            set -euo pipefail
             cd /opt/generosetta
-            
-            # --- FIX START: Force Lowercase for the Pull Command ---
-            # Convert "EmediongFrancis/GeneRosetta" to "emediongfrancis/generosetta"
-            export GITHUB_REPOSITORY=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
-            # --- FIX END ---
-            
-            # Login to GHCR on the server
-            echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            
-            # Pull new images (using the lowercase name)
+
+            export GITHUB_REPOSITORY="$(echo "$REPO_SLUG" | tr '[:upper:]' '[:lower:]')"
+            export IMAGE_TAG="$COMMIT_SHA"
+
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
+
             docker compose pull
-            
-            # Restart containers
+            # Ensure existing static_volume is writable by non-root appuser before collectstatic
+            docker compose run --rm --user root web chown -R appuser:appgroup /app/staticfiles
+            # Run migrations & collectstatic BEFORE cycling live app containers
+            docker compose run --rm web python manage.py migrate --noinput
+            docker compose run --rm web python manage.py collectstatic --noinput
+
             docker compose up -d --remove-orphans
-            
-            # Run Migrations & Static Files
-            docker compose exec -T web python manage.py migrate
-            docker compose exec -T web python manage.py collectstatic --noinput
+
+            # Post-deploy health check
+            sleep 4
+            curl -fsS http://127.0.0.1:8001/api/health/ || (docker compose logs --tail=50 web && exit 1)

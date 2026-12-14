@@ -1,0 +1,28 @@
+# Local development override:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+services:
+  web:
+    build: .
+    image: generosetta:dev
+    environment:
+      DEBUG: "True"
+      SECRET_KEY: "local-docker-dev-secret-key"
+      ALLOWED_HOSTS: "localhost,127.0.0.1"
+      DOMAIN_NAME: "localhost:8001"
+      SECURE_SSL_REDIRECT: "False"
+    volumes:
+      - .:/app
+      - static_volume:/app/staticfiles
+
+  worker:
+    build: .
+    image: generosetta:dev
+    environment:
+      DEBUG: "True"
+      SECRET_KEY: "local-docker-dev-secret-key"
+    volumes:
+      - .:/app
+
+  db:
+    environment:
+      POSTGRES_PASSWORD: "devpassword"
