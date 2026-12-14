@@ -74,15 +74,15 @@ Leave **Input Modality** on **Auto-Detect** for most submissions, or pick an exp
 | **RNA** | `AUGGCCCUGUGG...` | Minimum 15 nucleotides; uracil (`U`) is normalized to thymine (`T`) for BLAST and ORF translation while preserving RNA metadata. |
 | **Protein** | `MEEPQSDPSVEP...` or `.faa` | Minimum 8 amino acids; skips ORF translation and runs Swiss-Prot `blastp`, ProtParam, pairwise alignment, and 3D structure resolution directly. |
 | **VCF & Variants** | `.vcf`, `chr17:7674220:C>T`, `rs28934576`, `NM_000546.6:c.743G>A`, `TP53 p.R248Q` | Parses up to **25** variant rows from a VCF; the primary variant receives the full multi-omics dossier and up to **6** variants appear in the batch Ensembl VEP summary table. |
-| **Gene / Accession** | `TP53`, `INS`, `P04637`, `ENSG00000141510`, `NM_000546.6` | Instant UniProt and Ensembl lookup with zero BLAST wait time. |
+| **Gene / Accession** | `TP53`, `INS`, `P04637`, `ENSG00000141510`, `NM_000546.6`, `NP_000537.3` | Instant UniProt, Ensembl, and RefSeq (`NM_...` / `NP_...`) lookup with zero BLAST wait time. |
 
 ### Payload Limits & Advanced Options
 
-- **Payload Ceiling:** Uploaded files and pasted text are capped at **250 KB** (`250,000` characters for pasted `raw_text`, `250 KB` for file uploads in Django validation) inside a **1 MB** Nginx HTTP request body ceiling (`client_max_body_size 1m`), keeping gene-level and clinical callset jobs fast.
-- **Human Reference Build:** `GRCh38` (default) or `GRCh37` for Ensembl VEP and gnomAD (`gnomad_r4` on GRCh38, `gnomad_r2_1` on GRCh37).
+- **Payload & Sequence Ceilings:** Uploaded files and pasted text are capped at **250 KB** (`250,000` characters for pasted `raw_text`, `250 KB` for file uploads in Django validation; explicit sequence bounds of up to **50,000 nt** for DNA/RNA and **15,000 aa** for Protein) inside a **1 MB** Nginx HTTP request body ceiling (`client_max_body_size 1m`), keeping gene-level and clinical callset jobs fast.
+- **Human Reference Build:** `GRCh38` (default) or `GRCh37` for Ensembl VEP and gnomAD (`gnomad_r4` on GRCh38, `gnomad_r2_1` on GRCh37). AlphaGenome live AVI and Atlas deep-links apply exclusively to `GRCh38` human variants (non-GRCh38 inputs skip AlphaGenome cleanly).
 - **Translation Genetic Code:** Auto-selected from organism/gene context, or overridden manually to Standard (Table 1), Bacterial/Archaeal (Table 11), or Vertebrate Mitochondrial (Table 2); the REST API accepts NCBI genetic code IDs `0` to `33`.
 - **Target Tissue / Cell Line:** Optional biosample hint (e.g., `K562`, `Liver`, `Brain`) passed to AlphaGenome Atlas filters.
-- **Bypass Cache (`force_refresh`):** Skips the SHA-256 deduplication cache to force fresh upstream API lookups.
+- **Bypass Cache (`force_refresh`):** Skips your caller-scoped SHA-256 deduplication cache to force fresh upstream API lookups.
 
 ---
 
@@ -110,13 +110,13 @@ flowchart TD
     HM --> S4
     UF --> S4
     DN --> S4
-    S4["Stage 4: 3D Waterfall (AFDB v4 / RCSB PDB / ESMFold), 10A Burial & Dual-Mode Synthesis"]
+    S4["Stage 4: 3D Waterfall (AlphaFold DB / RCSB PDB / ESMFold), 10A Burial & Dual-Mode Synthesis"]
 ```
 
-1. **Stage 1: Ingest, Validate & Cache Check:** Validates UTF-8 syntax and extensions, classifies input modality, normalizes coordinates or sequence strings, and checks a SHA-256 deduplication hash (`input_type:genome_build:normalized_input`) for instant repeat responses.
-2. **Stage 2: Smart Biological Routing & Sequence Calling:** Variants route directly to Ensembl VEP (normalizing minus-strand HGVS alleles onto the canonical forward strand for AlphaGenome and gnomAD); gene/accession IDs resolve directly via UniProt and Ensembl; raw DNA/RNA/protein sequences run NCBI BLAST (`blastn`/`blastp`, `E <= 1e-3`) + Entrez taxonomy lookup, organism-aware 6-frame ORF detection, and BLOSUM62 pairwise alignment against canonical UniProt Swiss-Prot to auto-call missense, nonsense, and indel variants.
+1. **Stage 1: Ingest, Validate & Cache Check:** Validates UTF-8 syntax and extensions, classifies input modality, normalizes coordinates or sequence strings, and checks a caller-scoped SHA-256 deduplication hash (keyed on input type, genome build, genetic code, tissue context, and normalized input) for instant repeat responses.
+2. **Stage 2: Smart Biological Routing & Sequence Calling:** Variants route directly to Ensembl VEP (normalizing minus-strand HGVS alleles onto the canonical forward strand for AlphaGenome and gnomAD); gene, UniProt, Ensembl, and RefSeq (`NM_...`/`NP_...`) IDs resolve directly via UniProt and Ensembl; raw DNA/RNA/protein sequences run NCBI BLAST (`blastn`/`blastp`, `E <= 1e-3`) + Entrez taxonomy lookup, organism-aware 6-frame ORF detection, and BLOSUM62 pairwise alignment against canonical UniProt Swiss-Prot to auto-call missense, nonsense, and indel variants.
 3. **Stage 3: Bio-Router & Concurrent Multi-Omics Enrichment:** Selects `HumanMultiOmics` (TaxID 9606), `UniversalFunctional` (microbes, viruses, yeast, plants, model animals), or `DeNovoBiophysics` (novel or synthetic sequences) and executes independent API calls concurrently in a thread pool with graceful fault isolation.
-4. **Stage 4: 3D Structure Waterfall, Burial Physics & Synthesis:** Fetches 3D coordinates via **AlphaFold DB v4 -> RCSB PDB -> Meta ESMFold**, computes whole-protein ProtParam metrics and 10 Angstrom C-alpha residue burial around each detected mutation, and synthesizes both Plain-English and Technical reports with provenance metadata.
+4. **Stage 4: 3D Structure Waterfall, Burial Physics & Synthesis:** Fetches 3D coordinates via **AlphaFold DB -> RCSB PDB -> Meta ESMFold**, computes whole-protein ProtParam metrics and 10 Angstrom C-alpha residue burial around each detected mutation, and synthesizes both Plain-English and Technical reports with provenance metadata.
 
 ---
 
@@ -130,7 +130,7 @@ Completed analyses display a 6-card top **KPI Strip** (Organism, Gene & Constrai
 - **Provenance & Snapshot Cards:** Displays which databases answered, elapsed runtime, cache status, and high-level AlphaGenome AVI and HPA highlight cards.
 
 ### 2. 3D Structure & Domains
-- **3-Tier Structure Waterfall:** Prioritizes **AlphaFold DB v4** (full-length with exact UniProt residue numbering and best experimental PDB cross-reference notes), falls back to experimental **RCSB PDB** structures (when compact and available), and finally calls **Meta ESMFold** for de novo folding (12 to 400 amino acids).
+- **3-Tier Structure Waterfall:** Prioritizes **AlphaFold DB** (dynamically serving the latest full-length AlphaFold model with exact UniProt residue numbering and best experimental PDB cross-reference notes), falls back to experimental **RCSB PDB** structures (reporting experimental crystallographic B-factors cleanly instead of pLDDT), and finally calls **Meta ESMFold** for de novo folding (12 to 400 amino acids).
 - **1D-to-3D Interactive Sync:** Click any InterPro domain bar or red mutation lollipop pin on the 1D SVG track to highlight and zoom into that region inside the **3Dmol.js** viewport (plus 5 Angstrom local contact focus on mutated side chains). Includes color modes (pLDDT, Secondary Structure, Rainbow N to C, Hydrophobicity), rendering styles (Cartoon, Surface + Cartoon, Ball & Stick, Spacefill), Spin, Reset, PNG capture, and `.pdb` download.
 - **pLDDT Confidence Tiers (0 to 100):**
   - **Very High (`>= 90`, `#0053D6`):** Reliable atomic backbone and side-chain geometry.
@@ -139,7 +139,7 @@ Completed analyses display a 6-card top **KPI Strip** (Organism, Gene & Constrai
   - **Very Low (`< 50`, `#FF7D45`):** Typically an intrinsically disordered region (IDR).
 
 ### 3. Variants & AlphaGenome
-- **Live 18-Modality AlphaGenome AVI + Atlas Deep-Links (Research Use Only):** Always generates validated **AlphaGenome Atlas** deep-links for human variants and loci, plus bounded +/- 25 kb Ref vs. Alt **RNA-seq** and **Splice Junction** track prediction links. When `ALPHAGENOME_API_KEY` is configured (using the bundled `alphagenome==2.1.0` SDK), GeneRosetta also queries the live AlphaGenome Atlas AVI gRPC API for the raw AVI score, Phred-scaled tail score (`-10 * log10(1 - quantile)`), molecular impact tier (**Very High >= 20 / Top 1%**, **High >= 13 / Top 5%**, **Moderate >= 10 / Top 10%**, **Low / Baseline**), and ranked attributions across all **18 AVI modalities** (`Splicing`, `RNA-seq`, `ATAC-seq`, `DNASE-seq`, `ChIP-TF`, `ChIP-Histone`, `CAGE`, `PRO-cap`, `Polyadenylation`, `3D Genome Contacts`, `AlphaMissense`, `Cactus 241-way`, `PhastCons 470-way`, `Protein Termination`, `Start Lost`, `Stop Lost`, `Insertion`, and `Deletion`).
+- **Live 18-Modality AlphaGenome AVI + Atlas Deep-Links (Research Use Only, GRCh38):** For **GRCh38** human variants and loci, always generates validated **AlphaGenome Atlas** deep-links plus bounded +/- 25 kb Ref vs. Alt **RNA-seq** and **Splice Junction** track prediction links (non-GRCh38 / GRCh37 inputs skip AlphaGenome cleanly so mismatched coordinates are never queried). When `ALPHAGENOME_API_KEY` is configured (using the bundled `alphagenome==2.1.0` SDK), GeneRosetta also queries the live AlphaGenome Atlas AVI gRPC API for the raw AVI score, Phred-scaled tail score (`-10 * log10(1 - quantile)`), molecular impact tier (**Very High >= 20 / Top 1%**, **High >= 13 / Top 5%**, **Moderate >= 10 / Top 10%**, **Low / Baseline**), and ranked attributions across all **18 AVI modalities** (`Splicing`, `RNA-seq`, `ATAC-seq`, `DNASE-seq`, `ChIP-TF`, `ChIP-Histone`, `CAGE`, `PRO-cap`, `Polyadenylation`, `3D Genome Contacts`, `AlphaMissense`, `Cactus 241-way`, `PhastCons 470-way`, `Protein Termination`, `Start Lost`, `Stop Lost`, `Insertion`, and `Deletion`).
 - **Ensembl VEP & AlphaMissense:** Prioritizes MANE Select and Canonical transcripts, reporting consequence terms, HGVS coding/protein notation, SIFT, PolyPhen-2, **AlphaMissense** (0 to 1), Conservation, LOEUF, LoF (Loftee), and NMD.
 - **NCBI ClinVar & gnomAD:** Displays germline significance, 0 to 4 review stars (4 = practice guideline, 3 = expert panel, 2 = multiple submitters without conflicts, 1 = single submitter or conflicting, 0 = no assertion criteria), disease traits, gene constraint (**LOEUF** `< 0.35` strongly intolerant, `0.35 to 0.6` moderately constrained, `>= 0.6` tolerant; plus **pLI**), and exome/genome allele frequency.
 - **Substitution Biophysics, 3D Burial & Alignment Diff:** Computes mass delta (Da), net charge shift at pH 7.4, Kyte-Doolittle hydropathy delta, Zamyatnin volume delta, **BLOSUM62**, **Grantham distance** (`<= 50` Conservative, `51 to 100` Moderately Conservative, `101 to 150` Moderately Radical, `> 150` Radical), structural disruption alerts (Proline, Glycine, Cysteine, electrostatics, hydropathy, aromatic stacking), 3D C-alpha burial within 10 Angstroms (`>= 18` Deeply Buried Core, `12 to 17` Partially Buried, `< 12` Solvent-Exposed Surface), and color-coded pairwise reference alignment blocks.
@@ -149,12 +149,12 @@ Completed analyses display a 6-card top **KPI Strip** (Organism, Gene & Constrai
 - **EMBL-EBI QuickGO with Wet-Lab Evidence Legend:** Groups Gene Ontology annotations into **Biological Process**, **Molecular Function**, and **Cellular Component**. Prioritizes **Wet-Lab Experimental** ECO evidence (`IDA` Direct Assay, `IMP` Mutant Phenotype, `IPI` Physical Interaction, `IGI` Genetic Interaction, `IEP` Expression Pattern, `EXP` Inferred from Experiment) ahead of electronic annotations (`IEA`), falling back to `Wet-Lab + Curated` when fewer than 3 experimental records exist, accompanied by an in-app Evidence Code Legend.
 
 ### 5. Tissue Atlas (HPA)
-- Available for *Homo sapiens* genes. Displays **Subcellular Spatial Localization** (main and additional compartments), protein classes, top consensus **RNA expression (`nTPM`)** and tissue specificity/distribution, **RNA-protein verification reliability**, and normal human tissue **Immunohistochemistry (IHC)** staining intensity bars (`High`, `Medium`, `Low`, `Not detected`).
+- Available for *Homo sapiens* genes. Displays **Subcellular Spatial Localization** (main and additional compartments), protein classes, **51-tissue consensus RNA expression (`nTPM`) bars** with tissue specificity/distribution, **RNA-protein verification reliability**, and normal human tissue **Immunohistochemistry (IHC)** staining intensity bars (`High`, `Medium`, `Low`, `Not detected`).
 
 ### 6. STRING & Biophysics
 - **STRING Interaction Network:** TaxID-enforced, high-confidence protein-protein interaction partners (`combined score >= 0.700`, up to 8 partners) rendered as a radial SVG network with Experimental, Database, Textmining, and Coexpression sub-scores.
 - **Whole-Protein ProtParam Profile:** Length (aa), molecular weight (Da/kDa), theoretical isoelectric point (`pI`), net charge at pH 7.4, GRAVY hydropathy, Instability Index (`< 40` predicts stability in vitro), aromaticity, 280 nm reduced/oxidized molar extinction coefficients, and helix/turn/sheet fractions.
-- **DNA Metrics, 6-Frame ORF & Cloning Restriction Map:** Length (bp), GC%, AT%, CpG observed/expected ratio, best ORF frame/strand/coverage warnings (flagging potential genomic introns or missing start codons), and cut-site scanning across **14 common cloning restriction enzymes** (reporting up to 12 cut-site positions per enzyme): `EcoRI` (`GAATTC`), `BamHI` (`GGATCC`), `HindIII` (`AAGCTT`), `XhoI` (`CTCGAG`), `NotI` (`GCGGCCGC`), `NcoI` (`CCATGG`), `NdeI` (`CATATG`), `KpnI` (`GGTACC`), `SalI` (`GTCGAC`), `PstI` (`CTGCAG`), `SacI` (`GAGCTC`), `XbaI` (`TCTAGA`), `SmaI` (`CCCGGG`), and `BsaI` (`GGTCTC`).
+- **DNA Metrics, 6-Frame ORF & Cloning Restriction Map:** Length (bp), GC%, AT%, CpG observed/expected ratio, best ORF frame/strand/coverage warnings (flagging potential genomic introns or missing start codons), and cut-site scanning across **14 common cloning restriction enzymes** (reporting up to 12 cut-site positions per enzyme, scanning both forward and reverse-complement strands for non-palindromic Type IIS `BsaI`): `EcoRI` (`GAATTC`), `BamHI` (`GGATCC`), `HindIII` (`AAGCTT`), `XhoI` (`CTCGAG`), `NotI` (`GCGGCCGC`), `NcoI` (`CCATGG`), `NdeI` (`CATATG`), `KpnI` (`GGTACC`), `SalI` (`GTCGAC`), `PstI` (`CTGCAG`), `SacI` (`GAGCTC`), `XbaI` (`TCTAGA`), `SmaI` (`CCCGGG`), and `BsaI` (`GGTCTC` / `GAGACC`).
 
 ### 7. Exports & API
 Download any completed project in five pipeline-ready formats:
@@ -171,7 +171,7 @@ Download any completed project in five pipeline-ready formats:
 - **Frictionless Guest Mode:** Run full analyses immediately with zero signup. Up to **25** guest projects remain privately tied to your browser session and **automatically transfer to your researcher account** (`claim_guest_projects`) whenever you sign in or register later.
 - **Researcher Accounts:** Sign in with Email & Password or **Google OAuth2** (PKCE + CSRF-protected POST button via `django-allauth`) to unlock the searchable `/projects/` dashboard, rename or delete analyses, and manage your personal REST API token.
 - **Private by Default (IDOR-Protected):** Every analysis is private to its owning user (or creating guest session). Toggle **Public Link** in any result header to generate a read-only `/projects/<uuid>/` permalink for papers or collaborators.
-- **Honest Password Reset Notice (No Outbound SMTP):** Outbound SMTP mail is intentionally not configured on the hosted instance (`EMAIL_BACKEND` defaults to console). Visiting `/accounts/password/reset/` clearly explains that automated password-reset emails are disabled and provides immediate paths to keep working: **Continue with Google** (auto-connects matching account emails), **Continue as Guest**, or email `hello@binarybase.systems` for manual assistance.
+- **Honest Password Reset Notice (No Outbound SMTP):** Outbound SMTP mail is intentionally not configured on the hosted instance. Visiting `/accounts/password/reset/` serves an honest notice on `GET` explaining that automated password-reset emails are disabled (and rejects `POST` with HTTP `405` so reset tokens are never generated or logged), guiding users to **Continue with Google** (auto-connects matching account emails), **Continue as Guest**, or email `hello@binarybase.systems` for manual assistance.
 
 ---
 
@@ -193,12 +193,16 @@ Inspect live schemas and run interactive requests in **[Swagger UI (`/api/docs/`
 
 ### Default Rate Limits
 
-Configurable via `DRF_THROTTLE_*` environment variables in `config/settings.py`, reinforced by an Nginx edge limiter on `/api/analyze/`:
+Enforced per real client IP (trusted reverse-proxy `X-Real-IP` resolution across Nginx, DRF, and `django-allauth`) and configurable via `DRF_THROTTLE_*` environment variables in `config/settings.py`:
 
-| Scope | Guest (Anonymous) | Signed In (Token / Session) | Edge Protection (Nginx) |
+| Endpoint / Scope | Guest (Anonymous) | Authenticated (Token / Session) | Edge & Auth Protection |
 | :--- | :--- | :--- | :--- |
-| **Analysis Submissions (`POST /api/analyze/`)** | `15/hour` (`analyze_anon`) | `90/hour` (`analyze_user`) | `10 req/min` (`burst=5 nodelay`) |
-| **General API Reads & Management** | `120/hour` (`anon`) | `600/hour` (`user`) | Standard reverse proxy |
+| **`POST /api/analyze/`** | `15/hour` (`analyze_anon`) | `90/hour` (`analyze_user`) | Nginx `10r/m` (`burst=5`, real client IP) |
+| **`GET /api/status/{project_id}/`** | `600/hour` (`status_anon`) | `2400/hour` (`status_user`) | Nginx `60r/m` (`burst=30`) |
+| **`GET /api/projects/{project_id}/export/{fmt}/`** | `60/hour` (`export_anon`) | `300/hour` (`export_user`) | Nginx `60r/m` (`burst=30`) |
+| **`GET` / `POST /api/token/`** | Auth required | `20/hour` (`token_user`) | Nginx `60r/m` (`burst=30`) |
+| **General API Endpoints (`/api/projects/`, Schema)** | `120/hour` (`anon`) | `600/hour` (`user`) | Nginx `60r/m` (`burst=30`) |
+| **Auth Endpoints (`/accounts/login/`, `/accounts/signup/`, `/admin/login/`)** | `django-allauth` limits (`login_failed: 5/300s`, `login: 10/m`, `signup: 5/m`) | Same | Nginx `10r/m` (`burst=5`) |
 | **Health Check (`GET /api/health/`)** | Unthrottled | Unthrottled | Exempt from SSL redirect |
 
 ### Quick API Examples
@@ -246,16 +250,16 @@ GeneRosetta queries public scientific resources live with polite retry and cachi
 | 1 | **[NCBI BLAST & Entrez](https://blast.ncbi.nlm.nih.gov/)** | Sequence organism identification (`blastn` / Swiss-Prot `blastp`), TaxID resolution, and GenBank/RefSeq metadata |
 | 2 | **[UniProtKB (Swiss-Prot)](https://www.uniprot.org/)** | Canonical reference sequences, curated function, catalytic reactions, active/binding sites, PubMed IDs, and cross-references |
 | 3 | **[EMBL-EBI QuickGO](https://www.ebi.ac.uk/QuickGO/)** | Experimental-prioritized Gene Ontology terms (BP, MF, CC) and ECO evidence badges |
-| 4 | **[Human Protein Atlas (HPA)](https://www.proteinatlas.org/)** | Subcellular spatial localization, normal-tissue IHC staining, consensus RNA expression (`nTPM`), and verification reliability |
+| 4 | **[Human Protein Atlas (HPA)](https://www.proteinatlas.org/)** | Subcellular spatial localization, normal-tissue IHC staining, 51-tissue consensus RNA expression (`nTPM`), and verification reliability |
 | 5 | **[Ensembl REST & VEP](https://rest.ensembl.org/)** | GRCh38/GRCh37 gene models, MANE Select transcripts, AlphaMissense, SIFT, PolyPhen-2, Conservation, LOEUF, and LoF |
 | 6 | **[NCBI ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/)** | Germline variant pathogenicity classifications, 0 to 4 review stars, VCV accessions, and disease traits |
 | 7 | **[gnomAD](https://gnomad.broadinstitute.org/)** | Human gene LoF constraint (`pLI`, `LOEUF`, `oe_mis`) and population allele frequencies (`gnomad_r4` / `gnomad_r2_1`) |
 | 8 | **[EMBL-EBI InterPro](https://www.ebi.ac.uk/interpro/)** | Functional protein domains, families, and conserved sites for synced 1D-to-3D mapping |
 | 9 | **[STRING](https://string-db.org/)** | Species-aware (TaxID-enforced) high-confidence protein-protein interaction networks |
-| 10 | **[AlphaFold Protein Structure DB](https://alphafold.ebi.ac.uk/)** | Tier-1 full-length 3D protein coordinates (AFDB v4) and per-residue pLDDT confidence scores |
-| 11 | **[RCSB PDB](https://www.rcsb.org/)** | Tier-2 experimental X-ray / cryo-EM 3D protein structures and resolution cross-references |
+| 10 | **[AlphaFold Protein Structure DB](https://alphafold.ebi.ac.uk/)** | Tier-1 full-length 3D protein coordinates (AlphaFold DB) and per-residue pLDDT confidence scores |
+| 11 | **[RCSB PDB](https://www.rcsb.org/)** | Tier-2 experimental X-ray / cryo-EM 3D protein structures, crystallographic B-factors, and resolution cross-references |
 | 12 | **[Meta ESMFold](https://esmatlas.com/)** | Tier-3 de novo 3D structure prediction fallback for novel, viral, or synthetic proteins (12 to 400 aa) |
-| 13 | **[Google DeepMind AlphaGenome](https://deepmind.google.com/science/alphagenome/)** | Research-use-only regulatory and splicing Atlas deep-links plus live 18-modality AVI gRPC scoring |
+| 13 | **[Google DeepMind AlphaGenome](https://deepmind.google.com/science/alphagenome/)** | Research-use-only regulatory and splicing Atlas deep-links plus live 18-modality AVI gRPC scoring (GRCh38 human variants) |
 
 > **Research Use Only:** All databases and predictive models surfaced in GeneRosetta (including AlphaFold DB, ESMFold, AlphaMissense, and Google DeepMind AlphaGenome) are strictly for research and educational exploration and must not be used for clinical diagnosis, patient triage, or medical decision-making.
 
