@@ -125,9 +125,20 @@ class ORFTranslator:
                         best_start_idx = codon_cursor
                         has_start = False
 
-                        # Check first codon of segment
+                        # Check first codon of segment; in Standard Table 1 prioritize ATG over TTG/CTG
                         first_codon = str(sub_trimmed[codon_cursor * 3 : codon_cursor * 3 + 3])
-                        if first_codon in start_codons:
+                        if genetic_code == 1:
+                            if first_codon == "ATG":
+                                has_start = True
+                            else:
+                                m_idx = seg.find("M")
+                                if m_idx != -1 and (seg_len - m_idx) >= max(10, int(seg_len * 0.55)):
+                                    best_sub = seg[m_idx:]
+                                    best_start_idx = codon_cursor + m_idx
+                                    has_start = True
+                                elif first_codon in start_codons:
+                                    has_start = True
+                        elif first_codon in start_codons:
                             has_start = True
                         else:
                             m_idx = seg.find("M")
@@ -246,10 +257,14 @@ class ORFTranslator:
         cpg_exp = (counts["C"] * counts["G"]) / length if length else 0
         cpg_oe = round(cpg_obs / cpg_exp, 2) if cpg_exp > 0 else 0.0
 
-        # Common cloning restriction enzyme cut sites (1-based positions)
+        # Common cloning restriction enzyme cut sites (1-based positions, dsDNA both strands for non-palindromes)
         restriction_sites = []
         for enzyme, motif in COMMON_RESTRICTION_ENZYMES.items():
-            positions = [m.start() + 1 for m in re.finditer(f"(?={motif})", seq)]
+            rc_motif = str(Seq(motif).reverse_complement())
+            pos_set = {m.start() + 1 for m in re.finditer(f"(?={motif})", seq)}
+            if rc_motif != motif:
+                pos_set.update(m.start() + 1 for m in re.finditer(f"(?={rc_motif})", seq))
+            positions = sorted(pos_set)
             if positions:
                 restriction_sites.append(
                     {

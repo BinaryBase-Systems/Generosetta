@@ -147,6 +147,16 @@ body {
   inset: auto 0 0 0;
   border-block-end: 3px solid #38bdf8;
 }
+@media (min-width: 1024px) {
+  .gr-tablist {
+    gap: 0.125rem;
+  }
+  .gr-tab {
+    padding: 0.7rem 0.55rem;
+    font-size: 0.8rem;
+    letter-spacing: -0.005em;
+  }
+}
 
 /* Keep padding/borders on inner wrapper so hidden="until-found" leaves zero empty strip */
 .gr-panel-body {

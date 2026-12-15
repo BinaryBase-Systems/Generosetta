@@ -39,6 +39,7 @@ class GnomADClient:
         }
         """
         ref = "GRCh37" if genome_build.upper() == "GRCH37" else "GRCh38"
+        dataset = "gnomad_r2_1" if ref == "GRCh37" else "gnomad_r4"
         resp = cached_post_json(
             GnomADClient.API_URL,
             json_body={"query": query, "variables": {"geneSymbol": gene_symbol.upper(), "referenceGenome": ref}},
@@ -46,8 +47,13 @@ class GnomADClient:
             ttl=86400,
             cache_prefix="gnomad_gene",
         )
-        gene_data = ((resp or {}).get("data") or {}).get("gene")
+        if not isinstance(resp, dict):
+            return {"status": "error", "interpretation": "gnomAD temporarily unavailable"}
+        gene_data = (resp.get("data") or {}).get("gene")
         if not gene_data:
+            errors = resp.get("errors") or []
+            if errors and not all("not found" in str(e.get("message", "")).lower() for e in errors if isinstance(e, dict)):
+                return {"status": "error", "interpretation": "gnomAD temporarily unavailable"}
             return {"status": "not_found"}
 
         c = gene_data.get("gnomad_constraint") or {}
@@ -73,7 +79,7 @@ class GnomADClient:
             "oe_mis": round(float(c["oe_mis"]), 3) if c.get("oe_mis") is not None else None,
             "mis_z": round(float(c["mis_z"]), 2) if c.get("mis_z") is not None else None,
             "interpretation": interpretation,
-            "url": f"https://gnomad.broadinstitute.org/gene/{gene_data.get('gene_id', gene_symbol)}?dataset=gnomad_r4",
+            "url": f"https://gnomad.broadinstitute.org/gene/{gene_data.get('gene_id', gene_symbol)}?dataset={dataset}",
         }
 
     @staticmethod
@@ -108,15 +114,43 @@ class GnomADClient:
             ttl=43200,
             cache_prefix="gnomad_var",
         )
-        vdata = ((resp or {}).get("data") or {}).get("variant")
+        variant_url = f"https://gnomad.broadinstitute.org/variant/{vid}?dataset={dataset}"
+        if not isinstance(resp, dict):
+            return {
+                "status": "error",
+                "variant_id": vid,
+                "dataset": dataset,
+                "global_af": None,
+                "rarity": "gnomAD temporarily unavailable",
+                "url": variant_url,
+            }
+
+        data_obj = resp.get("data")
+        vdata = data_obj.get("variant") if isinstance(data_obj, dict) else None
         if not vdata:
+            errors = resp.get("errors") or []
+            if errors:
+                err_msgs = [str(e.get("message", "")).lower() for e in errors if isinstance(e, dict)]
+                is_genuine_absent = bool(err_msgs) and all("variant not found" in msg for msg in err_msgs)
+            else:
+                is_genuine_absent = isinstance(data_obj, dict) and "variant" in data_obj
+
+            if not is_genuine_absent:
+                return {
+                    "status": "error",
+                    "variant_id": vid,
+                    "dataset": dataset,
+                    "global_af": None,
+                    "rarity": "gnomAD temporarily unavailable",
+                    "url": variant_url,
+                }
             return {
                 "status": "absent",
                 "variant_id": vid,
                 "dataset": dataset,
                 "global_af": 0.0,
                 "rarity": "Absent from gnomAD (ultra-rare / novel)",
-                "url": f"https://gnomad.broadinstitute.org/variant/{vid}?dataset={dataset}",
+                "url": variant_url,
             }
 
         ex = vdata.get("exome") or {}

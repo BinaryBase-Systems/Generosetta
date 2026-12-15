@@ -138,8 +138,9 @@ class OrganismScanner:
             if top_hsp
             else None
         )
+        # blastn hsp.frame is (query_strand, hit_strand), NOT reading frame; only set for translated BLAST
         hsp_frame = None
-        if top_hsp and getattr(top_hsp, "frame", None):
+        if program in ("blastx", "tblastn") and top_hsp and getattr(top_hsp, "frame", None):
             fr = top_hsp.frame[0] if isinstance(top_hsp.frame, tuple) else top_hsp.frame
             if fr:
                 hsp_frame = int(fr)

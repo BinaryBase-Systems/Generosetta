@@ -131,41 +131,79 @@ class NarrativeComposer:
         # 4. Molecular Mechanism (Biophysics + 3D Burial + Domain Overlap)
         if bio and bio.get("old_aa_name"):
             pos_txt = f" at residue **{bio['position']}**" if bio.get("position") else ""
-            mech: list[str] = [
-                f"At this site{pos_txt}, **{bio['old_aa_name']}** (`{bio.get('old_aa', '')}`) "
-                f"is replaced by **{bio['new_aa_name']}** (`{bio.get('new_aa', '')}`), "
-                f"a **{bio.get('grantham_tier', 'physicochemical')}** substitution "
-                f"(Grantham distance **{bio.get('grantham_distance', 'N/A')}**, BLOSUM62 **{bio.get('blosum62', 'N/A')}**)."
-            ]
+            is_truncating = bio.get("new_aa") == "*" or bool(bio.get("is_truncating"))
 
-            mass_delta = bio.get("mass_delta", 0)
-            if mass_delta > 30:
-                mech.append("The incoming side chain is substantially bulkier, risking **steric clashes** inside tight structural pockets.")
-            elif mass_delta < -30:
-                mech.append("The substitution swaps in a much smaller residue, potentially creating an internal **destabilizing cavity**.")
+            if is_truncating:
+                mech: list[str] = [
+                    f"At this site{pos_txt}, **{bio['old_aa_name']}** (`{bio.get('old_aa', '')}`) "
+                    f"is converted into a **premature stop codon** (`*`), "
+                    f"a **{bio.get('grantham_tier', 'Truncating (Nonsense)')}** change "
+                    f"(Grantham distance **N/A (Truncating)**, BLOSUM62 **{bio.get('blosum62', 'N/A')}**)."
+                ]
+            else:
+                grantham_str = (
+                    str(bio["grantham_distance"])
+                    if bio.get("grantham_distance") is not None
+                    else "N/A"
+                )
+                mech = [
+                    f"At this site{pos_txt}, **{bio['old_aa_name']}** (`{bio.get('old_aa', '')}`) "
+                    f"is replaced by **{bio['new_aa_name']}** (`{bio.get('new_aa', '')}`), "
+                    f"a **{bio.get('grantham_tier', 'physicochemical')}** substitution "
+                    f"(Grantham distance **{grantham_str}**, BLOSUM62 **{bio.get('blosum62', 'N/A')}**)."
+                ]
 
-            charge_delta = bio.get("charge_delta", 0)
-            if abs(charge_delta) >= 0.9:
-                mech.append(f"It alters local electrostatic charge by **{charge_delta:+.1f}**, which can break salt bridges or disrupt ligand/DNA binding.")
+                mass_delta = bio.get("mass_delta")
+                if mass_delta is not None:
+                    if mass_delta > 30:
+                        mech.append("The incoming side chain is substantially bulkier, risking **steric clashes** inside tight structural pockets.")
+                    elif mass_delta < -30:
+                        mech.append("The substitution swaps in a much smaller residue, potentially creating an internal **destabilizing cavity**.")
 
-            hydro_delta = bio.get("hydropathy_delta", 0)
-            if hydro_delta > 2.0:
-                mech.append("Replacing a water-loving residue with a hydrophobic one can promote misfolding or surface aggregation.")
-            elif hydro_delta < -2.0:
-                mech.append("Introducing a polar/hydrophilic residue into a hydrophobic environment is a classic driver of protein destabilization.")
+                charge_delta = bio.get("charge_delta")
+                has_charge_sentence = False
+                if charge_delta is not None and abs(charge_delta) >= 0.9:
+                    mech.append(f"It alters local electrostatic charge by **{charge_delta:+.1f}**, which can break salt bridges or disrupt ligand/DNA binding.")
+                    has_charge_sentence = True
 
-            for alert in (bio.get("alerts") or [])[:2]:
-                if alert not in " ".join(mech):
-                    mech.append(alert)
+                hydro_delta = bio.get("hydropathy_delta")
+                has_hydro_sentence = False
+                if hydro_delta is not None:
+                    if hydro_delta > 2.0:
+                        mech.append("Replacing a water-loving residue with a hydrophobic one can promote misfolding or surface aggregation.")
+                        has_hydro_sentence = True
+                    elif hydro_delta < -2.0:
+                        mech.append("Introducing a polar/hydrophilic residue into a hydrophobic environment is a classic driver of protein destabilization.")
+                        has_hydro_sentence = True
+
+                for alert in (bio.get("alerts") or [])[:2]:
+                    al_low = alert.lower()
+                    if has_charge_sentence and "electrostatic" in al_low:
+                        continue
+                    if has_hydro_sentence and "hydropathy" in al_low:
+                        continue
+                    if alert not in " ".join(mech):
+                        mech.append(alert)
+
+            if is_truncating:
+                for alert in (bio.get("alerts") or [])[:2]:
+                    if alert not in " ".join(mech):
+                        mech.append(alert)
 
             # Structural 3D burial & domain context from primary enriched mutation
             if mutations:
                 m0 = mutations[0]
                 ctx3d = m0.get("structure_context") or {}
                 if ctx3d.get("burial_class"):
+                    if ctx3d.get("local_plddt") is not None:
+                        conf_txt = f"local pLDDT **{ctx3d['local_plddt']}**"
+                    elif ctx3d.get("local_bfactor") is not None:
+                        conf_txt = f"experimental B-factor **{ctx3d['local_bfactor']} Å²**"
+                    else:
+                        conf_txt = f"confidence **{ctx3d.get('confidence_band', 'N/A')}**"
                     mech.append(
                         f"**3D Context:** Residue {ctx3d['position']} sits in a **{ctx3d['burial_class']}** "
-                        f"environment ({ctx3d['ca_neighbors_10a']} Cα neighbors within 10 Å; local pLDDT **{ctx3d['local_plddt']}**)."
+                        f"environment ({ctx3d['ca_neighbors_10a']} Cα neighbors within 10 Å; {conf_txt})."
                     )
                 ov_doms = m0.get("overlapping_domains") or []
                 if ov_doms:
@@ -178,7 +216,12 @@ class NarrativeComposer:
         if alphagenome.get("status") in {"ok", "atlas_links_ready"}:
             avi = alphagenome.get("avi_scores") or {}
             if avi.get("phred_score") is not None:
-                pct_txt = f" (Top **{avi['top_percentile']:.2f}%** genome-wide)" if avi.get("top_percentile") is not None else ""
+                tp = avi.get("top_percentile")
+                if tp is not None:
+                    pct_fmt = "<0.01%" if tp < 0.01 else f"{tp:.2f}%"
+                    pct_txt = f" (Top **{pct_fmt}** genome-wide)"
+                else:
+                    pct_txt = ""
                 dom_txt = (
                     f" Dominant predicted molecular signal: **{avi['top_modality']}** "
                     f"({avi.get('top_modality_category', 'Molecular')}, weight `{avi['top_modality_score']:+.4f}`)."
@@ -333,17 +376,26 @@ class NarrativeComposer:
             lines.append(f"- **STRING High-Confidence PPIs (≥0.7):** {top_p}")
 
         if structure.get("source"):
-            lines.append(
-                f"- **3D Structure:** `{structure['source']}` | Accession: `{structure.get('accession') or 'De novo'}` | "
-                f"Mean pLDDT: `{structure.get('mean_plddt') if structure.get('mean_plddt') is not None else 'N/A'}`"
-            )
+            if structure.get("is_predicted") is False:
+                res_label = f"{structure['resolution']} Å" if structure.get("resolution") is not None else "Experimental"
+                lines.append(
+                    f"- **3D Structure:** `{structure['source']}` | Accession: `{structure.get('accession') or 'Experimental'}` | "
+                    f"Resolution: `{res_label}`"
+                )
+            else:
+                lines.append(
+                    f"- **3D Structure:** `{structure['source']}` | Accession: `{structure.get('accession') or 'De novo'}` | "
+                    f"Mean pLDDT: `{structure.get('mean_plddt') if structure.get('mean_plddt') is not None else 'N/A'}`"
+                )
 
         ag = dossier.get("alphagenome") or {}
         avi = ag.get("avi_scores") or {}
         if avi.get("phred_score") is not None:
+            tp = avi.get("top_percentile")
+            tp_str = "<0.01%" if (tp is not None and tp < 0.01) else (f"{tp:.2f}%" if tp is not None else "N/A")
             lines.append(
                 f"- **AlphaGenome AVI (Research Use Only):** Phred `{avi['phred_score']}` | "
-                f"Raw `{avi.get('raw_score')}` | Top `{avi.get('top_percentile')}%` | "
+                f"Raw `{avi.get('raw_score')}` | Top `{tp_str}` | "
                 f"Top Modality: `{avi.get('top_modality')}` ({avi.get('modality_count', 18)} modalities scored)"
             )
 

@@ -84,13 +84,14 @@ class BiophysicalEngine:
                 "new_aa": "*",
                 "old_aa_name": old_aa["name"],
                 "new_aa_name": "Stop Codon (Truncation)",
-                "mass_delta": round(-old_aa["mass"], 2),
-                "charge_delta": round(-old_aa["charge"], 2),
-                "hydropathy_delta": 0.0,
-                "volume_delta": round(-old_aa["volume"], 1),
+                "mass_delta": None,
+                "charge_delta": None,
+                "hydropathy_delta": None,
+                "volume_delta": None,
                 "blosum62": -4,
-                "grantham_distance": 215,
+                "grantham_distance": None,
                 "grantham_tier": "Truncating (Nonsense)",
+                "is_truncating": True,
                 "alerts": [
                     "Premature termination codon (nonsense) truncates the downstream polypeptide and may trigger nonsense-mediated mRNA decay (NMD)."
                 ],
@@ -199,12 +200,16 @@ class BiophysicalEngine:
 
     @staticmethod
     def analyze_3d_residue_context(
-        pdb_text: str | None, residue_pos: int | None, plddt_scale: float = 100.0
+        pdb_text: str | None,
+        residue_pos: int | None,
+        plddt_scale: float = 100.0,
+        is_predicted: bool = True,
     ) -> dict[str, Any] | None:
         """
         Inspects PDB C-alpha coordinates around a residue position to estimate
-        structural burial (core vs surface), local pLDDT confidence, and spatial
-        neighbors within 6 A.
+        structural burial (core vs surface), local pLDDT confidence (for predicted
+        models) or crystallographic B-factor (for experimental RCSB PDB), and
+        spatial neighbors within 6 A.
         """
         if not pdb_text or not residue_pos:
             return None
@@ -213,10 +218,15 @@ class BiophysicalEngine:
         first_chain: str | None = None
 
         for line in pdb_text.splitlines():
+            if line.startswith("ENDMDL"):
+                break
             if not line.startswith("ATOM  "):
                 continue
             atom_name = line[12:16].strip()
             if atom_name != "CA":
+                continue
+            alt_loc = line[16] if len(line) > 16 else " "
+            if alt_loc not in (" ", "A"):
                 continue
             chain = line[21].strip() or "A"
             if first_chain is None:
@@ -225,6 +235,8 @@ class BiophysicalEngine:
                 continue
             try:
                 res_seq = int(line[22:26].strip())
+                if res_seq in ca_atoms:
+                    continue
                 x = float(line[30:38].strip())
                 y = float(line[38:46].strip())
                 z = float(line[46:54].strip())
@@ -248,7 +260,7 @@ class BiophysicalEngine:
             dist = math.sqrt((x - tx) ** 2 + (y - ty) ** 2 + (z - tz) ** 2)
             if dist <= 10.0:
                 neighbors_10a += 1
-            if dist <= 6.5 and abs(rseq - int(residue_pos)) > 1:
+            if dist <= 6.0 and abs(rseq - int(residue_pos)) > 1:
                 close_neighbors.append({"position": rseq, "residue": rname, "distance_a": round(dist, 2)})
 
         close_neighbors.sort(key=lambda item: item["distance_a"])
@@ -260,15 +272,21 @@ class BiophysicalEngine:
         else:
             burial = "Solvent-Exposed Surface"
 
-        plddt_val = round(tb * 100.0, 1) if plddt_scale == 1.0 and tb <= 1.0 else round(tb, 1)
-        if plddt_val >= 90:
-            conf_band = "Very High (pLDDT ≥ 90)"
-        elif plddt_val >= 70:
-            conf_band = "Confident (70–90)"
-        elif plddt_val >= 50:
-            conf_band = "Low (50–70)"
+        if is_predicted:
+            plddt_val: float | None = round(tb * 100.0, 1) if plddt_scale == 1.0 and tb <= 1.0 else round(tb, 1)
+            bfactor_val: float | None = None
+            if plddt_val >= 90:
+                conf_band = "Very High (pLDDT ≥ 90)"
+            elif plddt_val >= 70:
+                conf_band = "Confident (70–90)"
+            elif plddt_val >= 50:
+                conf_band = "Low (50–70)"
+            else:
+                conf_band = "Very Low / Disordered (< 50)"
         else:
-            conf_band = "Very Low / Disordered (< 50)"
+            plddt_val = None
+            bfactor_val = round(tb, 1)
+            conf_band = "Experimental PDB"
 
         return {
             "position": int(residue_pos),
@@ -276,7 +294,9 @@ class BiophysicalEngine:
             "pdb_residue": tres,
             "ca_neighbors_10a": neighbors_10a,
             "burial_class": burial,
+            "is_predicted": is_predicted,
             "local_plddt": plddt_val,
+            "local_bfactor": bfactor_val,
             "confidence_band": conf_band,
             "spatial_contacts_6a": close_neighbors[:8],
         }

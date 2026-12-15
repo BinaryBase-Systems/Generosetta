@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import logging
+import re
 from typing import Any
 
 from django.conf import settings
@@ -12,6 +13,8 @@ from django.db import connection
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone as dj_timezone
+from django.views.decorators.cache import never_cache
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -43,6 +46,50 @@ class AnalyzeAnonThrottle(AnonRateThrottle):
 
 class AnalyzeUserThrottle(UserRateThrottle):
     scope = "analyze_user"
+
+
+class _FallbackRateMixin:
+    default_rate: str = "600/hour"
+
+    def get_rate(self):
+        return self.THROTTLE_RATES.get(self.scope) or self.default_rate
+
+
+class StatusAnonThrottle(_FallbackRateMixin, AnonRateThrottle):
+    scope = "status_anon"
+    default_rate = "600/hour"
+
+
+class StatusUserThrottle(_FallbackRateMixin, UserRateThrottle):
+    scope = "status_user"
+    default_rate = "2400/hour"
+
+
+class ExportAnonThrottle(_FallbackRateMixin, AnonRateThrottle):
+    scope = "export_anon"
+    default_rate = "60/hour"
+
+
+class ExportUserThrottle(_FallbackRateMixin, UserRateThrottle):
+    scope = "export_user"
+    default_rate = "300/hour"
+
+
+class TokenUserThrottle(_FallbackRateMixin, UserRateThrottle):
+    scope = "token_user"
+    default_rate = "20/hour"
+
+
+def _csv_safe(val: Any) -> Any:
+    """Neutralizes spreadsheet formula prefixes (=, +, -, @, tab, CR) on string CSV cells."""
+    if isinstance(val, str) and val and val[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{val}"
+    return val
+
+
+def _sanitize_slug(raw: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9._-]", "_", (raw or "").strip())[:64].strip("._-")
+    return slug or "export"
 
 
 def _guest_ids(request) -> list[str]:
@@ -192,6 +239,7 @@ def docs_page(request):
     )
 
 
+@never_cache
 @login_required
 def projects_dashboard(request):
     """Full searchable & filterable history dashboard for authenticated researchers."""
@@ -211,7 +259,7 @@ def projects_dashboard(request):
 
     token_obj, _ = Token.objects.get_or_create(user=request.user)
 
-    return render(
+    resp = render(
         request,
         "projects.html",
         {
@@ -221,6 +269,8 @@ def projects_dashboard(request):
             "api_token": token_obj.key,
         },
     )
+    resp["Cache-Control"] = "no-store, private"
+    return resp
 
 
 class AnalyzeView(APIView):
@@ -253,18 +303,34 @@ class AnalyzeView(APIView):
         user = request.user if request.user.is_authenticated else None
         force_refresh = bool(serializer.validated_data.get("force_refresh", False))
 
-        # Check SHA-256 deduplication cache for instant repeat results
+        # Check caller-scoped SHA-256 deduplication cache for instant repeat results
         cached_source = None
         if not force_refresh:
-            cached_source = (
-                AnalysisProject.objects.filter(
-                    sequence_hash=payload.sequence_hash,
-                    status="COMPLETED",
+            if user is not None:
+                cached_source = (
+                    AnalysisProject.objects.filter(
+                        user=user,
+                        sequence_hash=payload.sequence_hash,
+                        status="COMPLETED",
+                    )
+                    .select_related("result")
+                    .order_by("-completed_at")
+                    .first()
                 )
-                .select_related("result")
-                .order_by("-completed_at")
-                .first()
-            )
+            else:
+                gids = _guest_ids(request)
+                if gids:
+                    cached_source = (
+                        AnalysisProject.objects.filter(
+                            id__in=gids,
+                            user__isnull=True,
+                            sequence_hash=payload.sequence_hash,
+                            status="COMPLETED",
+                        )
+                        .select_related("result")
+                        .order_by("-completed_at")
+                        .first()
+                    )
 
         project = AnalysisProject.objects.create(
             user=user,
@@ -304,7 +370,7 @@ class AnalyzeView(APIView):
             project.status = "COMPLETED"
             project.current_stage = "Completed (Cached)"
             project.progress_pct = 100
-            project.completed_at = cached_source.completed_at
+            project.completed_at = dj_timezone.now()
             project.save(update_fields=["title", "status", "current_stage", "progress_pct", "completed_at"])
 
             return Response(
@@ -344,6 +410,8 @@ class ProjectStatusView(APIView):
     GET /api/status/{uuid}/
     Ownership-enforced polling and full dossier retrieval endpoint.
     """
+
+    throttle_classes = [StatusAnonThrottle, StatusUserThrottle]
 
     @extend_schema(operation_id="project_status_retrieve", responses={200: OpenApiTypes.OBJECT})
     def get(self, request, project_id):
@@ -447,6 +515,8 @@ class ProjectExportView(APIView):
     Exports completed analysis artifacts in json, md, pdb, fasta, or csv format.
     """
 
+    throttle_classes = [ExportAnonThrottle, ExportUserThrottle]
+
     @extend_schema(operation_id="project_export_download", responses={200: OpenApiTypes.BINARY})
     def get(self, request, project_id, fmt: str):
         project = get_object_or_404(AnalysisProject.objects.select_related("result"), id=project_id)
@@ -456,7 +526,7 @@ class ProjectExportView(APIView):
             return Response({"error": "Analysis is not yet completed."}, status=status.HTTP_400_BAD_REQUEST)
 
         res = project.result
-        slug = (res.gene_symbol or str(project.id)[:8]).replace(" ", "_")
+        slug = _sanitize_slug(res.gene_symbol or str(project.id)[:8])
         fmt = fmt.lower()
 
         if fmt == "json":
@@ -497,7 +567,14 @@ class ProjectExportView(APIView):
             return resp
 
         if fmt == "fasta":
-            seq = res.translated_sequence or project.input_sequence
+            seq = (res.translated_sequence or "").strip()
+            if not seq and project.sequence_type in {"DNA", "RNA", "PROTEIN"}:
+                seq = (project.input_sequence or "").strip()
+            if not seq:
+                return Response(
+                    {"error": "No protein or nucleotide sequence is available for FASTA export (e.g., non-coding variant)."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
             wrapped = "\n".join(seq[i : i + 70] for i in range(0, len(seq), 70))
             fasta_txt = f">{slug} | {res.organism or 'Unknown'} | UniProt:{res.uniprot_id or 'N/A'}\n{wrapped}\n"
             resp = HttpResponse(fasta_txt, content_type="text/plain; charset=utf-8")
@@ -512,36 +589,55 @@ class ProjectExportView(APIView):
             veps = dossier.get("vcf_vep_summary") or []
 
             if veps:
-                writer.writerow(["variant", "gene", "consequence", "impact", "alphamissense_score", "alphamissense_class", "sift", "polyphen", "hgvsp"])
+                writer.writerow([
+                    "variant", "gene", "consequence", "impact", "alphamissense_score",
+                    "alphamissense_class", "sift", "polyphen", "hgvsp",
+                    "mass_delta", "charge_delta", "hydropathy_delta", "blosum62",
+                    "grantham_distance", "burial_class",
+                ])
+                mut_by_pos = {m.get("position"): m for m in muts if m.get("position") is not None}
                 for v in veps:
+                    matched_m = mut_by_pos.get(v.get("protein_position")) or (muts[0] if len(veps) == 1 and muts else {})
+                    bp = (matched_m or {}).get("biophysics") or {}
+                    ctx = (matched_m or {}).get("structure_context") or {}
                     writer.writerow([
-                        v.get("resolved_variant_str") or v.get("input"),
-                        v.get("gene_symbol"),
-                        v.get("most_severe_consequence"),
-                        v.get("impact"),
+                        _csv_safe(v.get("resolved_variant_str") or v.get("input")),
+                        _csv_safe(v.get("gene_symbol")),
+                        _csv_safe(v.get("most_severe_consequence")),
+                        _csv_safe(v.get("impact")),
                         v.get("alphamissense_score"),
-                        v.get("alphamissense_class"),
-                        v.get("sift_prediction"),
-                        v.get("polyphen_prediction"),
-                        v.get("hgvsp"),
-                    ])
-            else:
-                writer.writerow(["gene", "position", "old_aa", "new_aa", "hgvs_p", "mass_delta", "charge_delta", "hydropathy_delta", "blosum62", "grantham_distance", "burial_class"])
-                for m in muts:
-                    bp = m.get("biophysics") or {}
-                    ctx = m.get("structure_context") or {}
-                    writer.writerow([
-                        m.get("gene") or res.gene_symbol,
-                        m.get("position"),
-                        m.get("old_aa"),
-                        m.get("new_aa"),
-                        m.get("hgvs_p"),
+                        _csv_safe(v.get("alphamissense_class")),
+                        _csv_safe(v.get("sift_prediction")),
+                        _csv_safe(v.get("polyphen_prediction")),
+                        _csv_safe(v.get("hgvsp")),
                         bp.get("mass_delta"),
                         bp.get("charge_delta"),
                         bp.get("hydropathy_delta"),
                         bp.get("blosum62"),
                         bp.get("grantham_distance"),
-                        ctx.get("burial_class"),
+                        _csv_safe(ctx.get("burial_class")),
+                    ])
+            else:
+                writer.writerow([
+                    "gene", "position", "old_aa", "new_aa", "hgvs_p",
+                    "mass_delta", "charge_delta", "hydropathy_delta",
+                    "blosum62", "grantham_distance", "burial_class",
+                ])
+                for m in muts:
+                    bp = m.get("biophysics") or {}
+                    ctx = m.get("structure_context") or {}
+                    writer.writerow([
+                        _csv_safe(m.get("gene") or res.gene_symbol),
+                        m.get("position"),
+                        _csv_safe(m.get("old_aa")),
+                        _csv_safe(m.get("new_aa")),
+                        _csv_safe(m.get("hgvs_p")),
+                        bp.get("mass_delta"),
+                        bp.get("charge_delta"),
+                        bp.get("hydropathy_delta"),
+                        bp.get("blosum62"),
+                        bp.get("grantham_distance"),
+                        _csv_safe(ctx.get("burial_class")),
                     ])
             resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
             resp["Content-Disposition"] = f'attachment; filename="generosetta_{slug}_variants.csv"'
@@ -554,17 +650,22 @@ class APITokenView(APIView):
     """GET/POST /api/token/ — Retrieve or rotate the authenticated researcher's API token."""
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = [TokenUserThrottle]
 
     @extend_schema(operation_id="api_token_retrieve", responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
         token, _ = Token.objects.get_or_create(user=request.user)
-        return Response({"token": token.key})
+        resp = Response({"token": token.key})
+        resp["Cache-Control"] = "no-store, private"
+        return resp
 
     @extend_schema(operation_id="api_token_rotate", request=None, responses={201: OpenApiTypes.OBJECT})
     def post(self, request):
         Token.objects.filter(user=request.user).delete()
         token = Token.objects.create(user=request.user)
-        return Response({"token": token.key}, status=status.HTTP_201_CREATED)
+        resp = Response({"token": token.key}, status=status.HTTP_201_CREATED)
+        resp["Cache-Control"] = "no-store, private"
+        return resp
 
 
 class HealthCheckView(APIView):
@@ -581,7 +682,8 @@ class HealthCheckView(APIView):
             with connection.cursor() as cursor:
                 cursor.execute("SELECT 1")
         except Exception as exc:
-            checks["database"] = f"error: {exc}"
+            logger.warning("Healthcheck database check failed: %s", exc)
+            checks["database"] = "error"
             healthy = False
 
         try:
@@ -589,7 +691,8 @@ class HealthCheckView(APIView):
             if cache.get("gr:healthcheck") != "1":
                 raise RuntimeError("cache readback mismatch")
         except Exception as exc:
-            checks["cache"] = f"error: {exc}"
+            logger.warning("Healthcheck cache check failed: %s", exc)
+            checks["cache"] = "error"
             healthy = False
 
         return Response(

@@ -1,4 +1,5 @@
 import logging
+import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -13,7 +14,8 @@ class HumanProteinAtlasClient:
     """
     Queries the Human Protein Atlas (HPA) for human protein subcellular spatial
     localization, normal tissue IHC protein expression, RNA tissue specificity,
-    RNA-protein verification reliability, and pathology notes.
+    consensus normal-tissue RNA nTPM expression, RNA-protein verification
+    reliability, and pathology notes.
     """
 
     SEARCH_URL = "https://www.proteinatlas.org/api/search_download.php"
@@ -28,7 +30,7 @@ class HumanProteinAtlasClient:
         if not query_term or query_term.lower().startswith("unknown"):
             return {"status": "skipped"}
 
-        cols = "g,gs,eg,gd,up,scl,scml,scal,pc,ectissue,rnats,rnatd,rnatss,patho"
+        cols = "g,gs,eg,gd,up,scl,scml,scal,pc,ectissue,rnats,rnatd,rnatss,rnatsm,patho"
         params = {
             "search": query_term,
             "format": "json",
@@ -55,28 +57,33 @@ class HumanProteinAtlasClient:
                 entry = row
                 break
 
-        resolved_ensg = entry.get("Ensembl", ensembl_id or "")
-        resolved_gene = entry.get("Gene", gene_symbol or "")
+        resolved_ensg = str(entry.get("Ensembl", ensembl_id or "")).strip()
+        resolved_gene = str(entry.get("Gene", gene_symbol or "")).strip()
 
         main_locs = HumanProteinAtlasClient._ensure_list(entry.get("Subcellular main location"))
         add_locs = HumanProteinAtlasClient._ensure_list(entry.get("Subcellular additional location"))
         all_locs = HumanProteinAtlasClient._ensure_list(entry.get("Subcellular location"))
         protein_classes = HumanProteinAtlasClient._ensure_list(entry.get("Protein class"))
 
-        # Parse IHC tissue staining levels and RNA-protein reliability from HPA XML
+        # Parse IHC tissue staining levels, consensus RNA nTPM, and RNA-protein reliability from HPA XML
         ihc_tissues: list[dict[str, Any]] = []
         rna_protein_agreement: dict[str, str] = {}
+        xml_consensus_rna: list[dict[str, Any]] = []
 
         if resolved_ensg:
             xml_text = cached_get_text(
-                HumanProteinAtlasClient.XML_URL.format(ensembl_id=resolved_ensg),
+                HumanProteinAtlasClient.XML_URL.format(
+                    ensembl_id=urllib.parse.quote(resolved_ensg, safe="")
+                ),
                 headers={"Accept": "application/xml"},
                 timeout=15,
                 ttl=43200,
                 cache_prefix="hpa_xml",
             )
             if xml_text:
-                ihc_tissues, rna_protein_agreement = HumanProteinAtlasClient._parse_hpa_xml(xml_text)
+                ihc_tissues, rna_protein_agreement, xml_consensus_rna = (
+                    HumanProteinAtlasClient._parse_hpa_xml(xml_text)
+                )
 
         # Rank top tissues with detectable protein expression first
         ihc_tissues.sort(
@@ -84,17 +91,33 @@ class HumanProteinAtlasClient:
         )
         detected_count = sum(1 for t in ihc_tissues if t["level"] in {"High", "Medium", "Low"})
 
-        # Summarize RNA tissue distribution/specificity
+        # Summarize RNA tissue distribution/specificity and top consensus nTPM tissues
         rna_specificity = entry.get("RNA tissue specificity", "")
         rna_distribution = entry.get("RNA tissue distribution", "")
-        rna_nx_raw = entry.get("RNA tissue specific nTPM") or entry.get("RNA tissue specific NX") or {}
         top_rna_tissues: list[dict[str, Any]] = []
-        if isinstance(rna_nx_raw, dict):
-            sorted_nx = sorted(
-                ((k, float(v)) for k, v in rna_nx_raw.items() if str(v).replace(".", "", 1).isdigit()),
-                key=lambda kv: -kv[1],
-            )
-            top_rna_tissues = [{"tissue": k, "ntpm": round(v, 1)} for k, v in sorted_nx[:10]]
+
+        if xml_consensus_rna:
+            nonzero_rna = [item for item in xml_consensus_rna if item["ntpm"] > 0]
+            ranked_rna = nonzero_rna or xml_consensus_rna
+            ranked_rna.sort(key=lambda item: (-item["ntpm"], item["tissue"].lower()))
+            top_rna_tissues = ranked_rna[:10]
+        else:
+            rna_nx_raw = entry.get("RNA tissue specific nTPM") or entry.get("RNA tissue specific NX") or {}
+            if isinstance(rna_nx_raw, dict):
+                parsed_nx: list[tuple[str, float]] = []
+                for k, v in rna_nx_raw.items():
+                    try:
+                        parsed_nx.append((str(k).strip(), float(v)))
+                    except (TypeError, ValueError):
+                        continue
+                parsed_nx.sort(key=lambda kv: (-kv[1], kv[0].lower()))
+                top_rna_tissues = [{"tissue": k, "ntpm": round(v, 1)} for k, v in parsed_nx[:10]]
+
+        portal_slug = (
+            f"{urllib.parse.quote(resolved_ensg, safe='')}-{urllib.parse.quote(resolved_gene, safe='')}"
+            if resolved_ensg and resolved_gene
+            else urllib.parse.quote(resolved_ensg, safe="")
+        )
 
         return {
             "status": "ok",
@@ -112,8 +135,8 @@ class HumanProteinAtlasClient:
             "ihc_detected_count": detected_count,
             "ihc_total_tissues": len(ihc_tissues),
             "rna_protein_agreement": rna_protein_agreement,
-            "portal_url": f"https://www.proteinatlas.org/{resolved_ensg}-{resolved_gene}"
-            if resolved_ensg
+            "portal_url": f"https://www.proteinatlas.org/{portal_slug}"
+            if portal_slug
             else "https://www.proteinatlas.org/",
         }
 
@@ -126,9 +149,12 @@ class HumanProteinAtlasClient:
         return [s.strip() for s in str(val).split(",") if s.strip()]
 
     @staticmethod
-    def _parse_hpa_xml(xml_text: str) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    def _parse_hpa_xml(
+        xml_text: str,
+    ) -> tuple[list[dict[str, Any]], dict[str, str], list[dict[str, Any]]]:
         tissues: list[dict[str, Any]] = []
         agreement: dict[str, str] = {}
+        consensus_rna: list[dict[str, Any]] = []
         try:
             root = ET.fromstring(xml_text)
             for elem in root.iter():
@@ -142,7 +168,7 @@ class HumanProteinAtlasClient:
                     "description": (ver.get("description") or "").strip(),
                 }
 
-            seen: set[str] = set()
+            seen_ihc: set[str] = set()
             for te in root.findall(".//tissueExpression"):
                 if te.get("technology") == "IHC":
                     for data_node in te.findall("./data"):
@@ -150,9 +176,9 @@ class HumanProteinAtlasClient:
                         l_node = data_node.find("level")
                         if t_node is not None and l_node is not None and t_node.text:
                             t_name = t_node.text.strip()
-                            if t_name.lower() in seen:
+                            if t_name.lower() in seen_ihc:
                                 continue
-                            seen.add(t_name.lower())
+                            seen_ihc.add(t_name.lower())
                             raw_level = (l_node.text or "").strip().lower()
                             norm_level = (
                                 "Not detected"
@@ -166,6 +192,38 @@ class HumanProteinAtlasClient:
                                     "level": norm_level,
                                 }
                             )
+
+            seen_rna: set[str] = set()
+            for rna_node in root.findall(".//rnaExpression"):
+                if rna_node.get("assayType") != "consensusTissue":
+                    continue
+                for data_node in rna_node.findall("./data"):
+                    t_node = data_node.find("tissue")
+                    if t_node is None or not t_node.text:
+                        continue
+                    t_name = t_node.text.strip()
+                    if t_name.lower() in seen_rna:
+                        continue
+                    ntpm_val: float | None = None
+                    for l_node in data_node.findall("level"):
+                        l_type = (l_node.get("type") or "").strip()
+                        l_unit = (l_node.get("unitRNA") or "").strip()
+                        if l_type == "normalizedRNAExpression" or l_unit == "nTPM":
+                            raw_val = (l_node.get("expRNA") or l_node.text or "").strip()
+                            try:
+                                ntpm_val = float(raw_val)
+                            except (TypeError, ValueError):
+                                ntpm_val = None
+                            break
+                    if ntpm_val is not None:
+                        seen_rna.add(t_name.lower())
+                        consensus_rna.append(
+                            {
+                                "tissue": t_name,
+                                "organ": (t_node.get("organ") or "").strip(),
+                                "ntpm": round(ntpm_val, 1),
+                            }
+                        )
         except Exception as exc:
             logger.warning("HPA XML parsing skipped: %s", exc)
-        return tissues, agreement
+        return tissues, agreement, consensus_rna

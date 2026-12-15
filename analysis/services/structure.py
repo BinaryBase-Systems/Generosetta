@@ -1,4 +1,6 @@
+import hashlib
 import logging
+import urllib.parse
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +20,7 @@ class StructurePayload:
     resolution: float | None = None
     mean_plddt: float | None = None
     plddt_scale: float = 100.0  # 100.0 for AFDB (0-100), 1.0 for raw ESMFold (normalized to 100)
+    is_predicted: bool = True  # True for AlphaFold/ESMFold (B-factor = pLDDT); False for experimental RCSB PDB
     truncated: bool = False
     portal_url: str = ""
     note: str = ""
@@ -29,6 +32,7 @@ class StructurePayload:
             "resolution": self.resolution,
             "mean_plddt": self.mean_plddt,
             "plddt_scale": self.plddt_scale,
+            "is_predicted": self.is_predicted,
             "truncated": self.truncated,
             "portal_url": self.portal_url,
             "note": self.note,
@@ -75,12 +79,12 @@ class StructureService:
                     )
                 return afdb
 
-        # 3. Experimental RCSB PDB fallback (when UniProt has PDB cross-refs but no AFDB model, e.g. viral/synthetic)
+        # 3. Experimental RCSB PDB fallback (try up to 3 top-resolution entries when AFDB unavailable)
         if pdb_entries:
-            best_pdb = pdb_entries[0]
-            rcsb = StructureService._fetch_rcsb_pdb(best_pdb["id"], best_pdb.get("resolution"))
-            if rcsb.pdb_data:
-                return rcsb
+            for best_pdb in pdb_entries[:3]:
+                rcsb = StructureService._fetch_rcsb_pdb(best_pdb["id"], best_pdb.get("resolution"))
+                if rcsb.pdb_data:
+                    return rcsb
 
         # 4. Meta ESMFold API de novo folding fallback
         if protein_sequence:
@@ -103,7 +107,12 @@ class StructureService:
     def _compute_mean_plddt(pdb_text: str) -> tuple[float | None, float]:
         b_vals: list[float] = []
         for line in pdb_text.splitlines():
+            if line.startswith("ENDMDL"):
+                break
             if line.startswith("ATOM  ") and line[12:16].strip() == "CA":
+                alt_loc = line[16] if len(line) > 16 else " "
+                if alt_loc not in (" ", "A"):
+                    continue
                 try:
                     b_vals.append(float(line[60:66].strip()))
                 except (ValueError, IndexError):
@@ -116,10 +125,19 @@ class StructureService:
         return round(mean_val, 1), 100.0
 
     @staticmethod
+    def _is_allowed_afdb_url(url: str) -> bool:
+        try:
+            parsed = urllib.parse.urlparse(url)
+            return parsed.scheme == "https" and parsed.hostname == "alphafold.ebi.ac.uk"
+        except Exception:
+            return False
+
+    @staticmethod
     def _fetch_alphafold_db(uniprot_id: str) -> StructurePayload:
         acc = uniprot_id.strip().upper()
+        acc_q = urllib.parse.quote(acc, safe="")
         meta_list = cached_get_json(
-            StructureService.AFDB_API.format(uniprot_id=acc),
+            StructureService.AFDB_API.format(uniprot_id=acc_q),
             timeout=10,
             ttl=86400,
             cache_prefix="afdb_meta",
@@ -129,11 +147,12 @@ class StructureService:
 
         entry = meta_list[0]
         pdb_url = entry.get("pdbUrl")
-        if not pdb_url:
+        if not pdb_url or not StructureService._is_allowed_afdb_url(str(pdb_url)):
+            logger.warning("Rejected non-allowlisted AlphaFold pdbUrl for %s", acc)
             return StructurePayload()
 
         pdb_text = cached_get_text(
-            pdb_url,
+            str(pdb_url),
             headers={"Accept": "text/plain"},
             timeout=18,
             ttl=86400,
@@ -143,21 +162,24 @@ class StructureService:
             return StructurePayload()
 
         mean_plddt, scale = StructureService._compute_mean_plddt(pdb_text)  # type: ignore[arg-type]
+        afdb_version = entry.get("latestVersion", 6)
         return StructurePayload(
             pdb_data=pdb_text,
-            source="AlphaFold DB v4",
+            source=f"AlphaFold DB v{afdb_version}",
             accession=entry.get("entryId", f"AF-{acc}-F1"),
             mean_plddt=mean_plddt,
             plddt_scale=scale,
-            portal_url=f"https://alphafold.ebi.ac.uk/entry/{acc}",
+            is_predicted=True,
+            portal_url=f"https://alphafold.ebi.ac.uk/entry/{acc_q}",
             note="Full-length AlphaFold Protein Structure Database prediction.",
         )
 
     @staticmethod
     def _fetch_rcsb_pdb(pdb_id: str, resolution: float | None = None) -> StructurePayload:
         pid = pdb_id.strip().upper()
+        pid_q = urllib.parse.quote(pid, safe="")
         pdb_text = cached_get_text(
-            StructureService.RCSB_PDB_URL.format(pdb_id=pid),
+            StructureService.RCSB_PDB_URL.format(pdb_id=pid_q),
             headers={"Accept": "text/plain"},
             timeout=15,
             ttl=86400,
@@ -176,9 +198,11 @@ class StructureService:
             source=f"RCSB PDB ({pid}{res_txt})",
             accession=pid,
             resolution=resolution,
+            mean_plddt=None,
             plddt_scale=100.0,
-            portal_url=f"https://www.rcsb.org/structure/{pid}",
-            note=f"Experimental 3D structure from RCSB Protein Data Bank ({pid}).",
+            is_predicted=False,
+            portal_url=f"https://www.rcsb.org/structure/{pid_q}",
+            note=f"Experimental 3D structure from RCSB Protein Data Bank ({pid}). B-factor column stores crystallographic displacement (Å²), not pLDDT.",
         )
 
     @staticmethod
@@ -193,7 +217,8 @@ class StructureService:
             clean = clean[:400]
             truncated = True
 
-        cache_key = f"gr:esmfold:{hash(clean)}"
+        digest = hashlib.sha256(clean.encode("utf-8")).hexdigest()[:32]
+        cache_key = f"gr:esmfold:{digest}"
         cached_pdb = cache.get(cache_key)
         if cached_pdb:
             mean_plddt, scale = StructureService._compute_mean_plddt(cached_pdb)

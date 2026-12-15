@@ -1,4 +1,5 @@
 import logging
+import urllib.parse
 from typing import Any
 
 from analysis.engine.http_client import cached_get_json
@@ -20,8 +21,9 @@ class InterProClient:
             return {"status": "skipped", "domains": []}
 
         acc = uniprot_id.strip().upper()
+        acc_q = urllib.parse.quote(acc, safe="")
         data = cached_get_json(
-            InterProClient.URL.format(accession=acc),
+            InterProClient.URL.format(accession=acc_q),
             params={"page_size": 50},
             timeout=14,
             ttl=43200,
@@ -74,7 +76,7 @@ class InterProClient:
             "uniprot_id": acc,
             "protein_length": protein_length,
             "domains": domains[:24],
-            "portal_url": f"https://www.ebi.ac.uk/interpro/protein/UniProt/{acc}/",
+            "portal_url": f"https://www.ebi.ac.uk/interpro/protein/UniProt/{acc_q}/",
         }
 
     @staticmethod

@@ -90,16 +90,6 @@
         ? window.marked.parse(String(markdownText || ""))
         : `<p>${escapeHtml(markdownText || "")}</p>`;
 
-    if (typeof Element !== "undefined" && "setHTML" in Element.prototype) {
-      try {
-        el.setHTML(rawHtml, {
-          sanitizer: { elements: ALLOWED_MD_TAGS, attributes: ALLOWED_MD_ATTRS },
-        });
-        return;
-      } catch (_) {
-        // Fallback below if browser Sanitizer config differs
-      }
-    }
     if (typeof window.DOMPurify !== "undefined") {
       el.innerHTML = window.DOMPurify.sanitize(rawHtml, {
         ALLOWED_TAGS: ALLOWED_MD_TAGS,
@@ -110,6 +100,18 @@
     } else {
       el.textContent = String(markdownText || "");
     }
+  }
+
+  function formatTopPercentile(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "-";
+    return n < 0.01 ? "Top <0.01%" : `Top ${n.toFixed(2)}%`;
+  }
+
+  function isPredictedStructure(struct) {
+    if (!struct) return true;
+    if (typeof struct.is_predicted === "boolean") return struct.is_predicted;
+    return !String(struct.source || "").toLowerCase().includes("rcsb");
   }
 
   // ---------------------------------------------------------------------------
@@ -445,7 +447,7 @@
     transitionToLoading("Loading analysis dossier…", 50);
 
     try {
-      const res = await fetch(`/api/status/${uuid}/`);
+      const res = await fetch(`/api/status/${encodeURIComponent(uuid)}/`);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Could not load this analysis project.");
@@ -472,18 +474,29 @@
     const signal = activeAbortController.signal;
     let attempts = 0;
     let consecutiveNetErrors = 0;
-    const maxAttempts = 150; // ~5 minutes cap
+    const maxAttempts = 100; // 15x2s + 30x3s + 55x5s = ~6.5 minutes cap
+    const deadline = Date.now() + 8 * 60 * 1000; // hard wall-clock cap (covers 429 waits)
+    const nextDelay = () => (attempts <= 15 ? 2000 : attempts <= 45 ? 3000 : 5000);
 
     async function tick() {
       if (signal.aborted) return;
       attempts += 1;
-      if (attempts > maxAttempts) {
+      if (attempts > maxAttempts || Date.now() > deadline) {
         showError("Analysis timed out while waiting for background worker. Please try again or check project history.");
         return;
       }
 
       try {
-        const res = await fetch(`/api/status/${uuid}/`, { signal });
+        const res = await fetch(`/api/status/${encodeURIComponent(uuid)}/`, { signal });
+        if (res.status === 429) {
+          // Throttled: honor Retry-After (seconds, default 10, cap 60) and keep polling.
+          consecutiveNetErrors = 0;
+          const ra = parseInt(res.headers.get("Retry-After"), 10);
+          const waitSec = Math.min(60, Math.max(1, Number.isFinite(ra) ? ra : 10));
+          if (loadingStageEl) loadingStageEl.textContent = `Server busy, retrying in ${waitSec}s…`;
+          activePollTimer = setTimeout(tick, waitSec * 1000);
+          return;
+        }
         const data = await res.json();
         consecutiveNetErrors = 0;
 
@@ -504,7 +517,7 @@
           return;
         }
 
-        activePollTimer = setTimeout(tick, 2000);
+        activePollTimer = setTimeout(tick, nextDelay());
       } catch (err) {
         if (signal.aborted) return;
         consecutiveNetErrors += 1;
@@ -530,7 +543,7 @@
     if (launchBtn) launchBtn.disabled = false;
 
     // Update browser URL cleanly to shareable permalink
-    const targetPath = `/projects/${data.id}/`;
+    const targetPath = `/projects/${encodeURIComponent(data.id)}/`;
     if (window.location.pathname !== targetPath) {
       window.history.pushState({ projectId: data.id }, "", targetPath);
     }
@@ -592,7 +605,7 @@
     // Prepare 3D structure (defer WebGL init until structure tab is visible to prevent 0x0 canvas)
     const structPanel = document.getElementById("panel-structure");
     const dlLink = document.getElementById("mol-pdb-dl");
-    if (dlLink) dlLink.href = `/api/projects/${data.id}/export/pdb/`;
+    if (dlLink) dlLink.href = `/api/projects/${encodeURIComponent(data.id)}/export/pdb/`;
     if (structPanel && !structPanel.hasAttribute("hidden")) {
       render3DStructure(data);
       pending3DRender = false;
@@ -614,7 +627,7 @@
   document.getElementById("share-toggle-btn")?.addEventListener("click", async () => {
     if (!currentProjectData) return;
     const nextState = !currentProjectData.is_public;
-    const res = await fetch(`/api/projects/${currentProjectData.id}/`, {
+    const res = await fetch(`/api/projects/${encodeURIComponent(currentProjectData.id)}/`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -630,7 +643,7 @@
 
   document.getElementById("copy-link-btn")?.addEventListener("click", async () => {
     if (!currentProjectData) return;
-    const url = `${window.location.origin}/projects/${currentProjectData.id}/`;
+    const url = `${window.location.origin}/projects/${encodeURIComponent(currentProjectData.id)}/`;
     await navigator.clipboard.writeText(url);
     const btn = document.getElementById("copy-link-btn");
     btn.textContent = "✅ Copied!";
@@ -787,7 +800,15 @@
     const hpa = d.hpa || {};
     const blocks = [];
 
-    if (agLinks.atlas_variant_url || agLinks.atlas_gene_url) {
+    if (ag.status === "grch38_required") {
+      blocks.push(`
+        <div class="bg-amber-950/30 border border-amber-500/40 rounded-xl p-4 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">⚠️ AlphaGenome Requires GRCh38</span>
+          </div>
+          <p class="text-xs text-amber-100/90">${escapeHtml(ag.message || "AlphaGenome regulatory predictions and Atlas deep-links are only supported for GRCh38 (hg38) coordinates.")}</p>
+        </div>`);
+    } else if (agLinks.atlas_variant_url || agLinks.atlas_gene_url) {
       const mainLink = agLinks.atlas_variant_url || agLinks.atlas_gene_url;
       const hasLiveAvi = avi.phred_score != null;
       blocks.push(`
@@ -800,7 +821,7 @@
             hasLiveAvi
               ? `<div class="flex flex-wrap items-center gap-2 text-xs">
                    <span class="px-2 py-0.5 rounded-md bg-fuchsia-900/50 border border-fuchsia-500/40 font-mono font-bold text-fuchsia-200">AVI Phred ${escapeHtml(avi.phred_score)}</span>
-                   ${avi.top_percentile != null ? `<span class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 font-mono text-sky-300">Top ${escapeHtml(Number(avi.top_percentile).toFixed(2))}%</span>` : ""}
+                   ${avi.top_percentile != null ? `<span class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 font-mono text-sky-300">${escapeHtml(formatTopPercentile(avi.top_percentile))}</span>` : ""}
                    ${avi.top_modality ? `<span class="text-slate-300">Top signal: <strong class="text-white">${escapeHtml(avi.top_modality)}</strong></span>` : ""}
                  </div>`
               : `<p class="text-xs text-slate-300">Inspect predicted RNA-seq, DNase chromatin accessibility, ChIP-TF, and splice-junction effects across human tissues.</p>`
@@ -863,22 +884,22 @@
     const domains = (ipr.domains || []).slice(0, 10);
     const mutations = d.mutations || [];
     const seqLen =
-      ipr.protein_length ||
-      d.protein_profile?.length_aa ||
-      d.functional?.length ||
-      Math.max(100, ...domains.map((x) => x.end || 0), ...mutations.map((m) => m.position || 0));
+      Number(ipr.protein_length) ||
+      Number(d.protein_profile?.length_aa) ||
+      Number(d.functional?.length) ||
+      Math.max(100, ...domains.map((x) => Number(x.end) || 0), ...mutations.map((m) => Number(m.position) || 0));
 
     const width = 820;
     const padX = 36;
     const trackW = width - padX * 2;
     const backboneY = 66;
-    const scaleX = (pos) => padX + (Math.min(Math.max(pos, 1), seqLen) / seqLen) * trackW;
+    const scaleX = (pos) => padX + (Math.min(Math.max(Number(pos) || 1, 1), seqLen) / seqLen) * trackW;
 
     let svgParts = [
       `<svg viewBox="0 0 ${width} 125" class="w-full min-w-[540px] h-32 select-none" role="img" aria-label="1D protein domain architecture and mutation positions">`,
       `<line x1="${padX}" y1="${backboneY}" x2="${padX + trackW}" y2="${backboneY}" stroke="#334155" stroke-width="8" stroke-linecap="round" />`,
       `<text x="${padX}" y="96" fill="#64748b" font-size="10" font-family="monospace">1 aa</text>`,
-      `<text x="${padX + trackW}" y="96" text-anchor="end" fill="#64748b" font-size="10" font-family="monospace">${seqLen} aa</text>`,
+      `<text x="${padX + trackW}" y="96" text-anchor="end" fill="#64748b" font-size="10" font-family="monospace">${Number(seqLen)} aa</text>`,
     ];
 
     // Prefer non-overlapping primary domain/site bars on the SVG track (all domains remain clickable chips below)
@@ -888,18 +909,21 @@
     const barPool = primaryCandidates.length ? primaryCandidates : domains.slice(0, 5);
     const placedBars = [];
     barPool.forEach((dom, i) => {
-      const overlaps = placedBars.some((p) => dom.start <= p.end - 5 && dom.end >= p.start + 5);
+      const start = Number(dom.start) || 0;
+      const end = Number(dom.end) || 0;
+      const overlaps = placedBars.some((p) => start <= p.end - 5 && end >= p.start + 5);
       if (overlaps) return;
-      placedBars.push(dom);
-      const x1 = scaleX(dom.start);
-      const x2 = Math.max(x1 + 10, scaleX(dom.end));
+      placedBars.push({ start, end });
+      const x1 = scaleX(start);
+      const x2 = Math.max(x1 + 10, scaleX(end));
       const color = DOMAIN_COLORS[i % DOMAIN_COLORS.length];
+      const domName = String(dom.name || "");
       const maxChars = Math.max(6, Math.floor((x2 - x1) / 6.2));
-      const label = dom.name.length > maxChars ? `${dom.name.slice(0, maxChars - 1)}…` : dom.name;
+      const label = domName.length > maxChars ? `${domName.slice(0, maxChars - 1)}…` : domName;
       const yOffset = backboneY - 10;
       svgParts.push(`
-        <g class="cursor-pointer domain-bar-group" data-start="${dom.start}" data-end="${dom.end}" data-name="${escapeHtml(dom.name)}">
-          <title>${escapeHtml(dom.name)} (${escapeHtml(dom.accession)}: ${dom.start}-${dom.end}). Click to highlight in 3D</title>
+        <g class="cursor-pointer domain-bar-group" data-start="${start}" data-end="${end}" data-name="${escapeHtml(domName)}">
+          <title>${escapeHtml(domName)} (${escapeHtml(dom.accession)}: ${start}-${end}). Click to highlight in 3D</title>
           <rect x="${x1.toFixed(1)}" y="${yOffset}" width="${(x2 - x1).toFixed(1)}" height="20" rx="5" fill="${color}" fill-opacity="0.92" stroke="#e2e8f0" stroke-opacity="0.3" />
           ${x2 - x1 > 52 ? `<text x="${((x1 + x2) / 2).toFixed(1)}" y="${yOffset + 13.5}" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="600">${escapeHtml(label)}</text>` : ""}
         </g>`);
@@ -907,11 +931,12 @@
 
     // Mutation lollipop pins
     mutations.forEach((m) => {
-      if (!m.position) return;
-      const mx = scaleX(m.position);
-      const tag = m.short_p || m.hgvs_p || `pos ${m.position}`;
+      const pos = Number(m.position);
+      if (!Number.isFinite(pos) || pos <= 0) return;
+      const mx = scaleX(pos);
+      const tag = m.short_p || m.hgvs_p || `pos ${pos}`;
       svgParts.push(`
-        <g class="cursor-pointer mutation-pin-group" data-pos="${m.position}">
+        <g class="cursor-pointer mutation-pin-group" data-pos="${pos}">
           <title>Mutation ${escapeHtml(tag)}. Click to zoom in 3D</title>
           <line x1="${mx.toFixed(1)}" y1="24" x2="${mx.toFixed(1)}" y2="${backboneY - 6}" stroke="#f43f5e" stroke-width="2" />
           <circle cx="${mx.toFixed(1)}" cy="22" r="6" fill="#f43f5e" stroke="#fff" stroke-width="1.5" />
@@ -923,15 +948,17 @@
 
     // Interactive legend pills beneath SVG
     const pills = domains
-      .map(
-        (dom, i) => `
-        <button type="button" data-start="${dom.start}" data-end="${dom.end}"
+      .map((dom, i) => {
+        const start = Number(dom.start) || 0;
+        const end = Number(dom.end) || 0;
+        return `
+        <button type="button" data-start="${start}" data-end="${end}"
                 class="domain-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 hover:border-sky-500 text-xs text-slate-300 transition">
           <span class="w-2.5 h-2.5 rounded-sm" style="background:${DOMAIN_COLORS[i % DOMAIN_COLORS.length]}"></span>
           <span>${escapeHtml(dom.name)}</span>
-          <span class="font-mono text-[10px] text-slate-500">${dom.start}–${dom.end}</span>
-        </button>`
-      )
+          <span class="font-mono text-[10px] text-slate-500">${start}-${end}</span>
+        </button>`;
+      })
       .join("");
 
     container.innerHTML =
@@ -961,18 +988,32 @@
     return "#FF7D45";
   }
 
+  function bfactorColorFn(atom) {
+    const b = Number(atom.b) || 0;
+    if (b <= 25) return "#38bdf8";
+    if (b <= 50) return "#34d399";
+    if (b <= 75) return "#fbbf24";
+    return "#fb7185";
+  }
+
   function apply3DStyle() {
     if (!viewer || !currentProjectData?.pdb_data) return;
-    const colorMode = document.getElementById("mol-color-select")?.value || "plddt";
+    const colorSelect = document.getElementById("mol-color-select");
+    const colorMode = colorSelect?.value || "plddt";
     const styleMode = document.getElementById("mol-style-select")?.value || "cartoon";
     const d = currentProjectData.report?.data || {};
-    const plddtScale = d.structure?.plddt_scale || 100.0;
+    const struct = d.structure || {};
+    const predicted = isPredictedStructure(struct);
+    const plddtScale = struct.plddt_scale || 100.0;
 
-    document.getElementById("plddt-legend")?.classList.toggle("hidden", colorMode !== "plddt");
+    document.getElementById("plddt-legend")?.classList.toggle("hidden", !predicted || colorMode !== "plddt");
+    document.getElementById("bfactor-legend")?.classList.toggle("hidden", predicted || colorMode !== "plddt");
 
     let colorSpec;
     if (colorMode === "plddt") {
-      colorSpec = { colorfunc: (atom) => plddtColorFn(atom, plddtScale) };
+      colorSpec = predicted
+        ? { colorfunc: (atom) => plddtColorFn(atom, plddtScale) }
+        : { colorfunc: (atom) => bfactorColorFn(atom) };
     } else if (colorMode === "ss") {
       colorSpec = { colorscheme: "ssJmol" };
     } else if (colorMode === "hydrophobicity") {
@@ -1049,10 +1090,28 @@
     const emptyEl = document.getElementById("molecule-empty");
     const noteEl = document.getElementById("structure-note");
     const zoomMutBtn = document.getElementById("mol-zoom-mut-btn");
+    const colorSelect = document.getElementById("mol-color-select");
     const d = data.report?.data || {};
+    const struct = d.structure || {};
+    const predicted = isPredictedStructure(struct);
     const mutPositions = (d.mutations || []).map((m) => m.position).filter(Boolean);
 
-    if (noteEl) noteEl.textContent = d.structure?.note || "";
+    if (colorSelect) {
+      const plddtOpt = colorSelect.querySelector('option[value="plddt"]');
+      if (plddtOpt) {
+        plddtOpt.textContent = predicted
+          ? "pLDDT Confidence (AlphaFold)"
+          : "Crystallographic B-factor (Experimental)";
+      }
+      if (!predicted && colorSelect.value === "plddt") {
+        colorSelect.value = "ss";
+      } else if (predicted && colorSelect.dataset.autoSwitched === "true") {
+        colorSelect.value = "plddt";
+      }
+      colorSelect.dataset.autoSwitched = predicted ? "false" : "true";
+    }
+
+    if (noteEl) noteEl.textContent = struct.note || "";
     if (zoomMutBtn) zoomMutBtn.classList.toggle("hidden", mutPositions.length === 0 || !data.pdb_data);
 
     // Explicitly clear previous model when PDB is absent so stale proteins never linger!
@@ -1061,6 +1120,8 @@
         viewer.clear();
         viewer.render();
       }
+      document.getElementById("plddt-legend")?.classList.add("hidden");
+      document.getElementById("bfactor-legend")?.classList.add("hidden");
       viewerEl?.classList.add("hidden");
       emptyEl?.classList.remove("hidden");
       return;
@@ -1185,7 +1246,7 @@
           </div>
           <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-3.5">
             <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Genome-Wide Rank</div>
-            <div class="text-2xl font-extrabold font-mono tabular-nums text-sky-300 mt-0.5">${avi.top_percentile != null ? `Top ${escapeHtml(Number(avi.top_percentile).toFixed(2))}%` : "-"}</div>
+            <div class="text-2xl font-extrabold font-mono tabular-nums text-sky-300 mt-0.5">${avi.top_percentile != null ? escapeHtml(formatTopPercentile(avi.top_percentile)) : "-"}</div>
             <div class="text-[11px] text-slate-400 mt-0.5">CDF quantile: ${escapeHtml(avi.cdf_quantile ?? "-")}</div>
           </div>
           <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-3.5">
@@ -1220,7 +1281,13 @@
     const agEl = document.getElementById("alphagenome-panel");
     const ag = d.alphagenome || {};
     const links = ag.links || {};
-    if (ag.status === "ok" || ag.status === "atlas_links_ready") {
+    if (ag.status === "grch38_required") {
+      agEl.innerHTML = `
+        <div class="bg-amber-950/35 border border-amber-500/40 rounded-xl p-4 space-y-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-amber-300">⚠️ AlphaGenome Requires GRCh38</div>
+          <p class="text-xs text-amber-100/90 leading-relaxed">${escapeHtml(ag.message || "AlphaGenome regulatory predictions and Atlas deep-links are only supported for GRCh38 (hg38) coordinates.")}</p>
+        </div>`;
+    } else if (ag.status === "ok" || ag.status === "atlas_links_ready") {
       agEl.innerHTML = `
         <div class="bg-gradient-to-br from-fuchsia-950/35 to-slate-950 border border-fuchsia-500/35 rounded-xl p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1263,18 +1330,26 @@
     const vcfList = d.vcf_vep_summary || [];
 
     const cardsHtml = [];
-    if (vep.status === "ok" || clin.status === "ok" || gCon.status === "ok") {
+    if (vep.status === "ok" || clin.status === "ok" || gCon.status === "ok" || gVar.status === "error") {
+      const gnomadAfText =
+        gVar.status === "error"
+          ? "gnomAD temporarily unavailable"
+          : gVar.global_af_display || (gVar.status === "absent" ? "0 (Absent)" : "-");
+      const gnomadRarityText =
+        gVar.status === "error"
+          ? gCon.interpretation || "Unavailable"
+          : gVar.rarity || gCon.interpretation || "-";
       cardsHtml.push(`
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2">
             <h4 class="text-xs font-bold uppercase tracking-wider text-sky-300">Ensembl VEP &amp; AlphaMissense</h4>
             ${vep.status === "ok" ? `
               <dl class="text-xs space-y-1.5 text-slate-300">
-                <div class="flex justify-between"><dt class="text-slate-500">Consequence</dt><dd class="font-mono text-amber-300">${escapeHtml(vep.most_severe_consequence)}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">Transcript</dt><dd class="font-mono">${escapeHtml(vep.transcript_id || "-")}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">AlphaMissense</dt><dd class="font-semibold">${vep.alphamissense_score != null ? `${escapeHtml(vep.alphamissense_score)} (${escapeHtml(vep.alphamissense_class)})` : "-"}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">SIFT / PolyPhen</dt><dd>${escapeHtml(vep.sift_prediction || "-")} / ${escapeHtml(vep.polyphen_prediction || "-")}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">HGVSc</dt><dd class="font-mono truncate max-w-[160px]">${escapeHtml(vep.hgvsc || "-")}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-slate-500 shrink-0">Consequence</dt><dd class="font-mono text-amber-300 text-right">${escapeHtml(vep.most_severe_consequence)}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-slate-500 shrink-0">Transcript</dt><dd class="font-mono text-right">${escapeHtml(vep.transcript_id || "-")}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-slate-500 shrink-0">AlphaMissense</dt><dd class="font-semibold text-right">${vep.alphamissense_score != null ? `${escapeHtml(vep.alphamissense_score)} (${escapeHtml(vep.alphamissense_class)})` : "-"}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="text-slate-500 shrink-0">SIFT / PolyPhen</dt><dd class="text-right">${escapeHtml(vep.sift_prediction || "-")} / ${escapeHtml(vep.polyphen_prediction || "-")}</dd></div>
+                <div class="flex justify-between items-start gap-2"><dt class="text-slate-500 shrink-0">HGVSc</dt><dd class="font-mono text-[11px] break-all text-right" title="${escapeHtml(vep.hgvsc || "")}">${escapeHtml(vep.hgvsc || "-")}</dd></div>
               </dl>` : `<p class="text-xs text-slate-500">No VEP genomic variant queried.</p>`}
           </div>
 
@@ -1283,7 +1358,7 @@
             ${clin.status === "ok" ? `
               <dl class="text-xs space-y-1.5 text-slate-300">
                 <div class="flex justify-between"><dt class="text-slate-500">Classification</dt><dd class="font-semibold text-rose-200">${escapeHtml(clin.significance)}</dd></div>
-                <div class="flex justify-between"><dt class="text-slate-500">Review Stars</dt><dd class="text-amber-300">${"★".repeat(clin.stars || 0)}${"☆".repeat(4 - (clin.stars || 0))}</dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">Review Stars</dt><dd class="text-amber-300">${"★".repeat(Math.min(4, Math.max(0, Number(clin.stars) || 0)))}${"☆".repeat(Math.max(0, 4 - (Number(clin.stars) || 0)))}</dd></div>
                 <div class="flex justify-between"><dt class="text-slate-500">Condition</dt><dd class="text-right">${escapeHtml(clin.disease || "-")}</dd></div>
               </dl>
               <a href="${safeUrl(clin.url)}" target="_blank" rel="noopener noreferrer" class="inline-block text-xs text-sky-400 hover:underline pt-1">View ClinVar Record ↗</a>` : `<p class="text-xs text-slate-500">${escapeHtml(clin.significance || "No ClinVar variant queried.")}</p>`}
@@ -1292,10 +1367,10 @@
           <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2">
             <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-300">gnomAD Constraint &amp; AF</h4>
             <dl class="text-xs space-y-1.5 text-slate-300">
-              <div class="flex justify-between"><dt class="text-slate-500">Gene pLI</dt><dd class="font-mono">${gCon.pli ?? "-"}</dd></div>
-              <div class="flex justify-between"><dt class="text-slate-500">Gene LOEUF</dt><dd class="font-mono">${gCon.loeuf ?? "-"}</dd></div>
-              <div class="flex justify-between"><dt class="text-slate-500">Variant AF</dt><dd class="font-mono">${escapeHtml(gVar.global_af_display || (gVar.status === "absent" ? "0 (Absent)" : "-"))}</dd></div>
-              <div class="flex justify-between"><dt class="text-slate-500">Rarity</dt><dd class="text-right">${escapeHtml(gVar.rarity || gCon.interpretation || "-")}</dd></div>
+              <div class="flex justify-between"><dt class="text-slate-500">Gene pLI</dt><dd class="font-mono">${escapeHtml(gCon.pli ?? "-")}</dd></div>
+              <div class="flex justify-between"><dt class="text-slate-500">Gene LOEUF</dt><dd class="font-mono">${escapeHtml(gCon.loeuf ?? "-")}</dd></div>
+              <div class="flex justify-between gap-2"><dt class="text-slate-500 shrink-0">Variant AF</dt><dd class="font-mono text-right ${gVar.status === "error" ? "text-amber-300" : ""}">${escapeHtml(gnomadAfText)}</dd></div>
+              <div class="flex justify-between gap-2"><dt class="text-slate-500 shrink-0">Rarity</dt><dd class="text-right">${escapeHtml(gnomadRarityText)}</dd></div>
             </dl>
             ${gCon.url ? `<a href="${safeUrl(gCon.url)}" target="_blank" rel="noopener noreferrer" class="inline-block text-xs text-emerald-400 hover:underline pt-1">View in gnomAD ↗</a>` : ""}
           </div>
@@ -1345,14 +1420,20 @@
                   </div>
                   ${bp.old_aa_name ? `
                   <div class="grid grid-cols-4 gap-2 text-center bg-slate-900/90 rounded-lg p-2.5 text-xs">
-                    <div><div class="text-slate-500 text-[10px]">Mass Δ</div><div class="font-mono font-bold text-white">${bp.mass_delta > 0 ? "+" : ""}${bp.mass_delta} Da</div></div>
-                    <div><div class="text-slate-500 text-[10px]">Charge Δ</div><div class="font-mono font-bold ${bp.charge_delta !== 0 ? "text-amber-300" : "text-white"}">${bp.charge_delta > 0 ? "+" : ""}${bp.charge_delta}</div></div>
-                    <div><div class="text-slate-500 text-[10px]">Hydro Δ</div><div class="font-mono font-bold text-sky-300">${bp.hydropathy_delta > 0 ? "+" : ""}${bp.hydropathy_delta}</div></div>
-                    <div><div class="text-slate-500 text-[10px]">BLOSUM62</div><div class="font-mono font-bold ${bp.blosum62 < 0 ? "text-rose-300" : "text-emerald-300"}">${bp.blosum62 ?? "-"}</div></div>
+                    <div><div class="text-slate-500 text-[10px]">Mass Δ</div><div class="font-mono font-bold text-white">${bp.mass_delta != null ? `${Number(bp.mass_delta) > 0 ? "+" : ""}${Number(bp.mass_delta)} Da` : "-"}</div></div>
+                    <div><div class="text-slate-500 text-[10px]">Charge Δ</div><div class="font-mono font-bold ${bp.charge_delta != null && Number(bp.charge_delta) !== 0 ? "text-amber-300" : "text-white"}">${bp.charge_delta != null ? `${Number(bp.charge_delta) > 0 ? "+" : ""}${Number(bp.charge_delta)}` : "-"}</div></div>
+                    <div><div class="text-slate-500 text-[10px]">Hydro Δ</div><div class="font-mono font-bold text-sky-300">${bp.hydropathy_delta != null ? `${Number(bp.hydropathy_delta) > 0 ? "+" : ""}${Number(bp.hydropathy_delta)}` : "-"}</div></div>
+                    <div><div class="text-slate-500 text-[10px]">BLOSUM62</div><div class="font-mono font-bold ${bp.blosum62 != null && Number(bp.blosum62) < 0 ? "text-rose-300" : "text-emerald-300"}">${bp.blosum62 != null ? escapeHtml(bp.blosum62) : "-"}</div></div>
                   </div>` : ""}
                   ${ctx.burial_class ? `
                   <div class="text-xs text-slate-300 bg-purple-950/30 border border-purple-500/30 rounded-lg p-2.5">
-                    <strong>3D Context:</strong> ${escapeHtml(ctx.burial_class)} (${ctx.ca_neighbors_10a} Cα neighbors within 10 Å) · Local pLDDT <strong>${ctx.local_plddt}</strong>
+                    <strong>3D Context:</strong> ${escapeHtml(ctx.burial_class)} (${Number(ctx.ca_neighbors_10a) || 0} Cα neighbors within 10 Å) · ${
+                      ctx.local_plddt == null
+                        ? (ctx.local_bfactor != null
+                            ? `Experimental B-factor <strong>${Number(ctx.local_bfactor).toFixed(1)} A^2</strong> (not pLDDT)`
+                            : `Experimental PDB (not pLDDT)`)
+                        : `Local pLDDT <strong>${Number(ctx.local_plddt)}</strong>`
+                    }
                   </div>` : ""}
                   ${doms.length ? `<div class="text-xs text-emerald-300"><strong>Domain Overlap:</strong> ${doms.map((dm) => `${escapeHtml(dm.name)} (${escapeHtml(dm.accession)})`).join(", ")}</div>` : ""}
                   ${(bp.alerts || []).length ? `<ul class="text-xs text-amber-200/90 list-disc ml-4 space-y-1">${bp.alerts.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul>` : ""}
@@ -1444,7 +1525,11 @@
           <div>
             <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Annotated Active &amp; Binding Sites</h4>
             <div class="flex flex-wrap gap-2">
-              ${sites.slice(0, 10).map((s) => `<span class="text-xs px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200"><strong class="text-sky-300">${escapeHtml(s.type)}</strong> ${s.start}${s.end !== s.start ? `-${s.end}` : ""}: ${escapeHtml(s.description)}</span>`).join("")}
+              ${sites.slice(0, 10).map((s) => {
+                const sStart = Number(s.start) || 0;
+                const sEnd = Number(s.end) || sStart;
+                return `<span class="text-xs px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200"><strong class="text-sky-300">${escapeHtml(s.type)}</strong> ${sStart}${sEnd !== sStart ? `-${sEnd}` : ""}: ${escapeHtml(s.description)}</span>`;
+              }).join("")}
             </div>
           </div>` : ""}
         ${cleanedDiseases.length ? `
@@ -1566,9 +1651,9 @@
       return n === "not detected" ? "Not detected" : (n ? n.charAt(0).toUpperCase() + n.slice(1) : "-");
     };
     const tissues = (hpa.ihc_tissues || []).slice(0, 18);
-    const detectedCount = hpa.ihc_detected_count || tissues.filter((t) => ["high", "medium", "low"].includes(normLevel(t.level))).length;
-    const rnaTissues = (hpa.top_rna_tissues || []).slice(0, 8);
-    const maxNtpm = Math.max(1, ...rnaTissues.map((r) => r.ntpm || 0));
+    const detectedCount = Number(hpa.ihc_detected_count) || tissues.filter((t) => ["high", "medium", "low"].includes(normLevel(t.level))).length;
+    const rnaTissues = (hpa.top_rna_tissues || []).slice(0, 10);
+    const maxNtpm = Math.max(1, ...rnaTissues.map((r) => Number(r.ntpm) || 0));
 
     el.innerHTML = `
       <div class="space-y-5">
@@ -1613,11 +1698,18 @@
           <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-5 space-y-3">
             <h4 class="text-xs font-bold uppercase tracking-wider text-purple-300">Top RNA Expression (Consensus nTPM)</h4>
             ${rnaTissues.length ? `<div class="space-y-2">
-              ${rnaTissues.map((rt) => `
-                <div class="text-xs space-y-0.5">
-                  <div class="flex justify-between text-slate-300"><span>${escapeHtml(rt.tissue)}</span><span class="font-mono text-purple-300">${rt.ntpm} nTPM</span></div>
-                  <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-purple-500 to-sky-400 rounded-full" style="width:${Math.max(4, Math.round((rt.ntpm / maxNtpm) * 100))}%"></div></div>
-                </div>`).join("")}
+              ${rnaTissues.map((rt) => {
+                const ntpm = Number(rt.ntpm) || 0;
+                const widthPct = Math.max(4, Math.min(100, Math.round((ntpm / maxNtpm) * 100)));
+                return `
+                <div class="text-xs space-y-0.5" title="${escapeHtml(rt.organ ? `${rt.tissue} (${rt.organ})` : rt.tissue)}">
+                  <div class="flex justify-between gap-2 text-slate-300">
+                    <span class="truncate">${escapeHtml(rt.tissue)}${rt.organ ? ` <span class="text-slate-500 text-[11px]">(${escapeHtml(rt.organ)})</span>` : ""}</span>
+                    <span class="font-mono text-purple-300 shrink-0">${ntpm} nTPM</span>
+                  </div>
+                  <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-purple-500 to-sky-400 rounded-full" style="width:${widthPct}%"></div></div>
+                </div>`;
+              }).join("")}
             </div>` : `<p class="text-xs text-slate-500">Detailed nTPM tissue breakdown not returned for this entry.</p>`}
           </div>
         </div>
@@ -1657,9 +1749,9 @@
     const ppi = d.string_ppi || {};
     if (ppi.status === "ok" && (ppi.partners || []).length) {
       const partners = ppi.partners.slice(0, 8);
-      const cx = 180;
-      const cy = 125;
-      const r = 88;
+      const cx = 210;
+      const cy = 145;
+      const r = 104;
       const edges = [];
       const nodes = [];
 
@@ -1667,20 +1759,27 @@
         const angle = (2 * Math.PI * idx) / partners.length - Math.PI / 2;
         const x = cx + r * Math.cos(angle);
         const y = cy + r * Math.sin(angle);
-        edges.push(`<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#38bdf8" stroke-opacity="${Math.max(0.25, p.score)}" stroke-width="${(p.score * 3).toFixed(1)}" />`);
+        const score = Number(p.score) || 0;
+        const rawLabel = String(p.partner || "");
+        const label = rawLabel.slice(0, 10);
+        const fontSize = label.length >= 8 ? 8 : label.length >= 6 ? 8.5 : 9.5;
+        edges.push(`<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#38bdf8" stroke-opacity="${Math.max(0.25, Math.min(1, score))}" stroke-width="${(score * 3).toFixed(1)}" />`);
         nodes.push(`
           <g>
-            <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="19" fill="#0f172a" stroke="#10b981" stroke-width="2" />
-            <text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="600">${escapeHtml(p.partner.slice(0, 8))}</text>
+            <title>${escapeHtml(rawLabel)} (score ${score})</title>
+            <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="26" fill="#0f172a" stroke="#10b981" stroke-width="2" />
+            <text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="${fontSize}" font-weight="600">${escapeHtml(label)}</text>
           </g>`);
       });
 
+      const centerLabel = String(ppi.query_gene || "Query").slice(0, 10);
+      const centerFontSize = centerLabel.length >= 8 ? 9 : 10.5;
       const svg = `
-        <svg viewBox="0 0 360 250" class="w-full max-w-sm mx-auto">
+        <svg viewBox="0 0 420 290" class="w-full max-w-md mx-auto">
           ${edges.join("")}
           ${nodes.join("")}
-          <circle cx="${cx}" cy="${cy}" r="24" fill="#0284c7" stroke="#e0f2fe" stroke-width="2.5" />
-          <text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">${escapeHtml((ppi.query_gene || "Query").slice(0, 8))}</text>
+          <circle cx="${cx}" cy="${cy}" r="30" fill="#0284c7" stroke="#e0f2fe" stroke-width="2.5" />
+          <text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#ffffff" font-size="${centerFontSize}" font-weight="700">${escapeHtml(centerLabel)}</text>
         </svg>`;
 
       strEl.innerHTML = `
@@ -1700,10 +1799,10 @@
                   ${partners.map((p) => `
                     <tr>
                       <td class="py-1.5 font-sans font-semibold text-emerald-300">${escapeHtml(p.partner)}</td>
-                      <td class="py-1.5 text-white">${p.score}</td>
-                      <td class="py-1.5 text-slate-400">${p.experimental}</td>
-                      <td class="py-1.5 text-slate-400">${p.database}</td>
-                      <td class="py-1.5 text-slate-400">${p.textmining}</td>
+                      <td class="py-1.5 text-white">${Number(p.score) || 0}</td>
+                      <td class="py-1.5 text-slate-400">${Number(p.experimental) || 0}</td>
+                      <td class="py-1.5 text-slate-400">${Number(p.database) || 0}</td>
+                      <td class="py-1.5 text-slate-400">${Number(p.textmining) || 0}</td>
                     </tr>`).join("")}
                 </tbody>
               </table>
@@ -1776,33 +1875,37 @@
   function renderExportPanel(data) {
     const el = document.getElementById("export-panel");
     const base = window.location.origin;
-    const pid = data.id;
+    const pid = encodeURIComponent(data.id);
 
     const exports = [
       { fmt: "json", label: "Full Multi-Omics JSON", desc: "Machine-readable dossier + provenance for Python/R pipelines" },
       { fmt: "md", label: "Markdown Report (.md)", desc: "Both Plain-English & Technical Bioinformatician briefs" },
-      { fmt: "pdb", label: "3D Coordinates (.pdb)", desc: "AlphaFold DB / RCSB / ESMFold atomic structure file", disabled: !data.pdb_data },
+      { fmt: "pdb", label: "3D Coordinates (.pdb)", desc: `${escapeHtml(data.structure_source || "AlphaFold DB / RCSB / ESMFold")} atomic structure file`, disabled: !data.pdb_data },
       { fmt: "fasta", label: "Protein / Query FASTA", desc: "Translated amino acid or normalized input FASTA" },
       { fmt: "csv", label: "Variants Summary (.csv)", desc: "Biophysics, 3D burial, and VEP/AlphaMissense table" },
     ];
 
-    const curlSnippet = `curl -X GET "${base}/api/status/${pid}/" \\\n  -H "Authorization: Token <YOUR_API_TOKEN>"`;
+    const curlSnippet = `curl -X GET "${base}/api/status/${pid}/" \\\n  -H "Authorization: Token <YOUR_TOKEN>"`;
     const pySnippet =
       `import requests\n\n` +
+      `headers = {"Authorization": "Token <YOUR_TOKEN>"}\n` +
       `resp = requests.post(\n` +
       `    "${base}/api/analyze/",\n` +
-      `    headers={"Authorization": "Token <YOUR_API_TOKEN>"},\n` +
+      `    headers=headers,\n` +
       `    json={"raw_text": "TP53 p.R248Q", "input_mode": "variant"},\n` +
       `)\n` +
       `project_id = resp.json()["id"]\n` +
-      `dossier = requests.get(f"${base}/api/status/{project_id}/").json()`;
+      `dossier = requests.get(\n` +
+      `    f"${base}/api/status/{project_id}/",\n` +
+      `    headers=headers,\n` +
+      `).json()`;
 
     el.innerHTML = `
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         ${exports.map((ex) =>
           ex.disabled
             ? `<div class="bg-slate-950/40 border border-slate-800/60 rounded-xl p-4 opacity-50"><div class="font-semibold text-sm text-slate-400">${ex.label}</div><p class="text-xs text-slate-500 mt-1">Unavailable for this project</p></div>`
-            : `<a href="/api/projects/${pid}/export/${ex.fmt}/" class="block bg-slate-950/80 hover:bg-slate-800/80 border border-slate-800 hover:border-sky-500/50 rounded-xl p-4 transition">
+            : `<a href="/api/projects/${pid}/export/${encodeURIComponent(ex.fmt)}/" class="block bg-slate-950/80 hover:bg-slate-800/80 border border-slate-800 hover:border-sky-500/50 rounded-xl p-4 transition">
                 <div class="font-semibold text-sm text-sky-300">⬇ ${ex.label}</div>
                 <p class="text-xs text-slate-400 mt-1">${ex.desc}</p>
                </a>`

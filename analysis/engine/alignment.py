@@ -27,7 +27,12 @@ class VariantAlignmentCaller:
         return "".join(c if c in valid else "X" for c in seq.upper())
 
     @staticmethod
-    def align_and_call(query_protein: str, ref_protein: str, gene_symbol: str = "") -> dict[str, Any]:
+    def align_and_call(
+        query_protein: str,
+        ref_protein: str,
+        gene_symbol: str = "",
+        has_stop_codon: bool = False,
+    ) -> dict[str, Any]:
         if not query_protein or not ref_protein:
             return {"status": "skipped", "mutations": [], "blocks": []}
 
@@ -97,20 +102,23 @@ class VariantAlignmentCaller:
 
         aligned_len = len(aligned_ref)
         identities = sum(1 for r, q in zip(aligned_ref, aligned_qry) if r == q and r != "-")
-        identity_pct = round((identities / max(aligned_len, 1)) * 100, 2)
+        identity_pct = round(float(identities / max(aligned_len, 1)) * 100, 2)
         query_coverage_pct = round(
-            ((qry_blocks[-1][1] - qry_blocks[0][0]) / max(len(q_clean), 1)) * 100, 2
+            float((qry_blocks[-1][1] - qry_blocks[0][0]) / max(len(q_clean), 1)) * 100, 2
         )
         ref_coverage_pct = round(
-            ((ref_blocks[-1][1] - ref_blocks[0][0]) / max(len(r_clean), 1)) * 100, 2
+            float((ref_blocks[-1][1] - ref_blocks[0][0]) / max(len(r_clean), 1)) * 100, 2
         )
 
         # Call mutations only if alignment shows genuine homology (>=60% identity)
         mutations: list[dict[str, Any]] = []
         if identity_pct >= 60.0:
+            last_r_pos: int | None = None
             for r_ch, q_ch, r_pos, q_pos in zip(
                 aligned_ref, aligned_qry, ref_positions, qry_positions
             ):
+                if r_pos is not None:
+                    last_r_pos = r_pos
                 if r_ch == q_ch or r_ch == "X" or q_ch == "X":
                     continue
                 if r_ch != "-" and q_ch != "-":
@@ -142,22 +150,23 @@ class VariantAlignmentCaller:
                         }
                     )
                 elif r_ch == "-" and q_pos is not None:
+                    anchor_pos = last_r_pos or int(ref_blocks[0][0]) + 1
                     mutations.append(
                         {
                             "type": "insertion",
-                            "position": r_pos,
+                            "position": anchor_pos,
                             "query_position": q_pos,
                             "old_aa": "-",
                             "new_aa": q_ch,
-                            "hgvs_p": f"ins{q_ch}",
+                            "hgvs_p": f"p.{anchor_pos}_{anchor_pos + 1}ins{AA1_TO_AA3.get(q_ch, q_ch)}",
                             "short_p": f"ins{q_ch}",
                             "gene": gene_symbol,
                         }
                     )
 
             # Check for premature truncation (query ended early with stop codon)
-            if "*" in query_protein and ref_blocks[-1][1] < len(r_clean) - 2 and query_coverage_pct >= 90:
-                trunc_pos = ref_blocks[-1][1] + 1
+            if (has_stop_codon or "*" in query_protein) and ref_blocks[-1][1] < len(r_clean) - 2 and query_coverage_pct >= 90:
+                trunc_pos = int(ref_blocks[-1][1]) + 1
                 ref_aa_at_trunc = r_clean[trunc_pos - 1]
                 mutations.append(
                     {

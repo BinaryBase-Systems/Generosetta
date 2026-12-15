@@ -63,7 +63,7 @@ class IngestServiceTests(TestCase):
         vcf_bytes = (
             b"##fileformat=VCFv4.2\n"
             b"#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
-            b"17\t7674220\trs28934576\tC\tT\t99\tPASS\tGENE=TP53\n"
+            b"17\t7674220\trs11540652\tC\tT\t99\tPASS\tGENE=TP53\n"
             b"chr7\t140753336\trs113488022\tA\tT\t99\tPASS\tGENE=BRAF\n"
         )
         upload = SimpleUploadedFile("clinical.vcf", vcf_bytes, content_type="text/plain")
@@ -272,10 +272,17 @@ class ScannerAndIntegrationClientsTests(TestCase):
     @patch("analysis.services.structure.cached_get_text")
     @patch("analysis.services.structure.cached_get_json")
     def test_structure_waterfall_prefers_afdb(self, mock_json, mock_text):
-        mock_json.return_value = [{"entryId": "AF-P04637-F1", "pdbUrl": "https://alphafold.ebi.ac.uk/files/AF-P04637-F1.pdb"}]
+        mock_json.return_value = [
+            {
+                "entryId": "AF-P04637-F1",
+                "latestVersion": 6,
+                "pdbUrl": "https://alphafold.ebi.ac.uk/files/AF-P04637-F1-model_v6.pdb",
+            }
+        ]
         mock_text.return_value = SAMPLE_PDB
         payload = StructureService.resolve_structure(uniprot_id="P04637")
-        self.assertEqual(payload.source, "AlphaFold DB v4")
+        self.assertEqual(payload.source, "AlphaFold DB v6")
+        self.assertTrue(payload.is_predicted)
         self.assertIsNotNone(payload.mean_plddt)
 
     def test_narrative_composer_does_not_break_on_abbreviations(self):
@@ -583,3 +590,400 @@ class PipelineSecurityAndAPITests(TestCase):
         self.assertIn("Continue as Guest", reset_html)
         self.assertIn("hello@binarybase.systems", reset_html)
         self.assertNotIn("—", reset_html)
+
+
+class Phase2HardeningRegressionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user_a = User.objects.create_user(email="hardener_a@lab.org", password="Password123!")
+        self.user_b = User.objects.create_user(email="hardener_b@lab.org", password="Password123!")
+
+    @patch("analysis.engine.integrations.clinvar.Entrez.esummary")
+    @patch("analysis.engine.integrations.clinvar.Entrez.esearch")
+    @patch("analysis.engine.integrations.clinvar.Entrez.read")
+    def test_clinvar_exact_variant_verification_rejects_wrong_allele(self, mock_read, mock_esearch, mock_esummary):
+        mock_esearch.return_value = SimpleNamespace(close=lambda: None)
+        mock_esummary.return_value = SimpleNamespace(close=lambda: None)
+        # First query returns a wrong deletion AND the true R248Q expert-panel record
+        mock_read.side_effect = [
+            {"IdList": ["1477472", "12356"]},
+            {
+                "DocumentSummarySet": {
+                    "DocumentSummary": [
+                        {
+                            "uid": "1477472",
+                            "accession": "VCV001477472",
+                            "title": "NM_000546.6(TP53):c.741_743del (p.Asn247_Arg248del)",
+                            "genes": [{"symbol": "TP53"}],
+                            "germline_classification": {
+                                "description": "Likely pathogenic",
+                                "review_status": "criteria provided, single submitter",
+                            },
+                        },
+                        {
+                            "uid": "12356",
+                            "accession": "VCV000012356",
+                            "title": "NM_000546.6(TP53):c.743G>A (p.Arg248Gln)",
+                            "genes": [{"symbol": "TP53"}],
+                            "germline_classification": {
+                                "description": "Pathogenic",
+                                "review_status": "reviewed by expert panel",
+                                "trait_set": [{"trait_name": "Li-Fraumeni syndrome"}],
+                            },
+                        },
+                    ]
+                }
+            },
+        ]
+        res = ClinVarClient.fetch_variant_data("TP53", variant_code="p.R248Q", rsid="rs11540652")
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["accession"], "VCV000012356")
+        self.assertEqual(res["stars"], 3)
+        self.assertEqual(res["significance"], "Pathogenic")
+        # Ensure exact indexed field query was used, never [Text Word]
+        called_term = mock_esearch.call_args.kwargs["term"]
+        self.assertIn('[Variant Name]', called_term)
+        self.assertNotIn('[Text Word]', called_term)
+
+    @patch("analysis.engine.integrations.hpa.cached_get_text")
+    @patch("analysis.engine.integrations.hpa.cached_get_json")
+    def test_hpa_parses_consensus_xml_rna_ntpm_and_requests_rnatsm(self, mock_json, mock_text):
+        mock_json.return_value = [
+            {
+                "Gene": "TP53",
+                "Ensembl": "ENSG00000141510",
+                "Gene description": "Tumor protein p53",
+                "Subcellular main location": ["Nucleoplasm"],
+                "RNA tissue specificity": "Low tissue specificity",
+            }
+        ]
+        mock_text.return_value = """
+        <proteinAtlas><entry>
+          <rnaExpression assayType="consensusTissue">
+            <data>
+              <tissue organ="Connective">Adipose tissue</tissue>
+              <level type="normalizedRNAExpression" unitRNA="nTPM" expRNA="18.2" />
+            </data>
+            <data>
+              <tissue organ="Immune">Bone marrow</tissue>
+              <level type="normalizedRNAExpression" unitRNA="nTPM" expRNA="42.7" />
+            </data>
+          </rnaExpression>
+        </entry></proteinAtlas>
+        """
+        res = HumanProteinAtlasClient.fetch_atlas_data(gene_symbol="TP53")
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(len(res["top_rna_tissues"]), 2)
+        self.assertEqual(res["top_rna_tissues"][0]["tissue"], "Bone marrow")
+        self.assertEqual(res["top_rna_tissues"][0]["ntpm"], 42.7)
+        self.assertIn("rnatsm", mock_json.call_args.kwargs["params"]["columns"])
+
+    def test_alphagenome_grch37_guard_skips_live_avi_and_variant_links(self):
+        with patch.object(AlphaGenomeClient, "_query_live_avi") as mock_avi:
+            res = AlphaGenomeClient.analyze(
+                variant_str="chr17:7577538:C>T",
+                gene_symbol="TP53",
+                genome_build="GRCh37",
+            )
+            mock_avi.assert_not_called()
+        self.assertEqual(res["status"], "grch38_required")
+        self.assertEqual(res["links"], {})
+        self.assertIn("GRCh38", res["message"])
+
+    @patch("analysis.engine.integrations.gnomad.cached_post_json")
+    def test_gnomad_distinguishes_outage_from_genuine_absent_and_fixes_grch37_url(self, mock_post):
+        # 1. API outage (resp is None) -> error, global_af=None
+        mock_post.return_value = None
+        err_res = GnomADClient.fetch_variant_frequency("chr17:7674220:C>T")
+        self.assertEqual(err_res["status"], "error")
+        self.assertIsNone(err_res["global_af"])
+        self.assertIn("unavailable", err_res["rarity"].lower())
+
+        # 2. Non-"Variant not found" GraphQL error -> error
+        mock_post.return_value = {"data": None, "errors": [{"message": "Rate limit exceeded"}]}
+        gql_err = GnomADClient.fetch_variant_frequency("chr17:7674220:C>T")
+        self.assertEqual(gql_err["status"], "error")
+        self.assertIsNone(gql_err["global_af"])
+
+        # 3. Genuine "Variant not found" -> absent, global_af=0.0
+        mock_post.return_value = {"data": {"variant": None}, "errors": [{"message": "Variant not found"}]}
+        abs_res = GnomADClient.fetch_variant_frequency("chr17:7674220:C>T")
+        self.assertEqual(abs_res["status"], "absent")
+        self.assertEqual(abs_res["global_af"], 0.0)
+
+        # 4. GRCh37 gene constraint URL uses gnomad_r2_1
+        mock_post.return_value = {
+            "data": {"gene": {"gene_id": "ENSG00000141510", "symbol": "TP53", "gnomad_constraint": {"pli": 0.99, "oe_lof_upper": 0.42}}}
+        }
+        gene_res = GnomADClient.fetch_gene_constraint("TP53", genome_build="GRCh37")
+        self.assertIn("dataset=gnomad_r2_1", gene_res["url"])
+
+    def test_bsai_reverse_complement_and_table1_atg_priority(self):
+        # Non-palindromic BsaI (GGTCTC / revcomp GAGACC)
+        stats = ORFTranslator.analyze_dna("AAAAAAGAGACCAAAAA")
+        bsai = [r for r in stats["restriction_sites"] if r["enzyme"] == "BsaI"]
+        self.assertEqual(len(bsai), 1)
+        self.assertEqual(bsai[0]["positions"], [7])
+
+        # Table 1 should prioritize real ATG over upstream TTG when >=55% preserved
+        dna = "TAATTGGCCGCCATGGCCGCCGCCGCCGCCGCCGCCGCCGCCGCCTAA"
+        orf = ORFTranslator.find_best_orf(dna, genetic_code=1)
+        self.assertTrue(orf.protein_sequence.startswith("M"))
+        self.assertTrue(orf.has_start_codon)
+
+    def test_rcsb_pdb_bfactor_not_mislabeled_as_plddt_and_afdb_url_allowlist(self):
+        crystal_pdb = """HEADER    CRYSTAL STRUCTURE
+ATOM      1  CA AMET A   1      10.000  10.000  10.000  0.60 18.40           C
+ATOM      2  CA BMET A   1      10.200  10.100  10.000  0.40 99.00           C
+ATOM      3  CA  ALA A   2      13.800  10.000  10.000  1.00 22.10           C
+ENDMDL
+MODEL        2
+ATOM      1  CA  MET A   1      50.000  50.000  50.000  1.00 80.00           C
+ENDMDL
+"""
+        ctx = BiophysicalEngine.analyze_3d_residue_context(crystal_pdb, residue_pos=1, is_predicted=False)
+        self.assertIsNotNone(ctx)
+        self.assertIsNone(ctx["local_plddt"])
+        self.assertEqual(ctx["local_bfactor"], 18.4)
+        self.assertEqual(ctx["confidence_band"], "Experimental PDB")
+        self.assertFalse(ctx["is_predicted"])
+
+        # AFDB allowlist rejects non-alphafold hosts
+        with patch("analysis.services.structure.cached_get_json") as mock_meta, patch(
+            "analysis.services.structure.cached_get_text"
+        ) as mock_pdb:
+            mock_meta.return_value = [{"entryId": "AF-P04637-F1", "pdbUrl": "https://evil.example.com/p.pdb"}]
+            payload = StructureService._fetch_alphafold_db("P04637")
+            self.assertIsNone(payload.pdb_data)
+            mock_pdb.assert_not_called()
+
+    @patch("analysis.engine.integrations.string_db.cached_get_json")
+    def test_string_synonym_query_does_not_return_self_as_partner(self, mock_get):
+        mock_get.return_value = [
+            {"stringId_A": "9606.ENSP00000269305", "preferredName_A": "TP53", "stringId_B": "9606.ENSP00000212015", "preferredName_B": "SIRT1", "score": 0.999},
+            {"stringId_A": "9606.ENSP00000269305", "preferredName_A": "TP53", "stringId_B": "9606.ENSP00000258149", "preferredName_B": "MDM2", "score": 0.999},
+        ]
+        res = StringClient.fetch_interactions("P53", taxon_id=9606)
+        self.assertEqual(res["status"], "ok")
+        names = [p["partner"] for p in res["partners"]]
+        self.assertEqual(set(names), {"SIRT1", "MDM2"})
+        self.assertNotIn("TP53", names)
+        self.assertIn("9606.ENSP00000269305", res["portal_url"])
+
+    @patch("analysis.engine.integrations.ensembl.cached_get_json")
+    def test_ensembl_species_ensa_and_multiallelic_vep(self, mock_get):
+        # ENSA gene must use /lookup/symbol/, not /lookup/id/, and normalize Ensembl's "human" species to Homo sapiens (9606)
+        mock_get.return_value = {"id": "ENSG00000143420", "display_name": "ENSA", "species": "human", "seq_region_name": "1", "start": 150620000, "end": 150630000, "strand": 1}
+        res_ensa = EnsemblClient.lookup_gene("ENSA")
+        self.assertEqual(res_ensa["ensembl_id"], "ENSG00000143420")
+        self.assertEqual(res_ensa["organism"], "Homo sapiens")
+        self.assertEqual(res_ensa["taxon_id"], 9606)
+        self.assertIn("/Homo_sapiens/Gene/Summary", res_ensa["url"])
+        self.assertIn("/lookup/symbol/", mock_get.call_args[0][0])
+
+        # Non-human Ensembl ID preserves real species & organism
+        mock_get.return_value = {"id": "ENSMUSG00000059552", "display_name": "Trp53", "species": "mus_musculus", "seq_region_name": "11", "start": 69580359, "end": 69591873, "strand": 1}
+        res_mouse = EnsemblClient.lookup_gene("ENSMUSG00000059552")
+        self.assertEqual(res_mouse["organism"], "Mus musculus")
+        self.assertEqual(res_mouse["taxon_id"], 10090)
+        self.assertIn("Mus_musculus", res_mouse["url"])
+
+        # Multi-allelic rsID uses chosen["variant_allele"] and preserves 0.0 AlphaMissense score
+        mock_get.return_value = [
+            {
+                "input": "rs28934576",
+                "seq_region_name": "17",
+                "start": 7673802,
+                "strand": 1,
+                "allele_string": "C/A/G/T",
+                "most_severe_consequence": "missense_variant",
+                "transcript_consequences": [
+                    {
+                        "gene_symbol": "TP53",
+                        "gene_id": "ENSG00000141510",
+                        "mane_select": "NM_000546.6",
+                        "variant_allele": "T",
+                        "alphamissense": {"am_pathogenicity": 0.0, "am_class": "likely_benign"},
+                    }
+                ],
+            }
+        ]
+        vep = EnsemblClient.run_vep({"rsid": "rs28934576"})
+        self.assertEqual(vep["resolved_variant_str"], "chr17:7673802:C>T")
+        self.assertEqual(vep["alphamissense_score"], 0.0)
+
+    @patch.object(StructureService, "resolve_structure")
+    @patch.object(StringClient, "fetch_interactions")
+    @patch.object(GnomADClient, "fetch_gene_constraint")
+    @patch.object(InterProClient, "fetch_domains")
+    @patch.object(HumanProteinAtlasClient, "fetch_atlas_data")
+    @patch.object(QuickGOClient, "fetch_go_annotations")
+    @patch.object(EnsemblClient, "lookup_gene")
+    @patch.object(UniProtClient, "fetch_by_refseq")
+    def test_refseq_identifier_pipeline_resolves_cleanly(
+        self, mock_refseq, mock_ens, mock_qgo, mock_hpa, mock_ipr, mock_gnomad, mock_str, mock_struct
+    ):
+        mock_refseq.return_value = {
+            "uniprot_id": "P04637",
+            "protein_name": "Cellular tumor antigen p53",
+            "gene_symbol": "TP53",
+            "organism": "Homo sapiens",
+            "taxon_id": 9606,
+            "canonical_sequence": "MEEPQSDPSVEPPLSQETFSDLWKLLPENN",
+            "function": "Tumor suppressor.",
+            "ensembl_gene_id": "ENSG00000141510",
+            "pdb_entries": [],
+        }
+        mock_ens.return_value = {"ensembl_id": "ENSG00000141510", "gene_symbol": "TP53", "genomic_interval": "chr17:7661779-7687538"}
+        mock_qgo.return_value = {"status": "ok", "biological_process": [], "molecular_function": [], "cellular_component": []}
+        mock_hpa.return_value = {"status": "ok", "subcellular_main": ["Nucleoplasm"], "ihc_tissues": [], "top_rna_tissues": []}
+        mock_ipr.return_value = {"status": "ok", "domains": []}
+        mock_gnomad.return_value = {"status": "ok", "pli": 0.99, "loeuf": 0.42}
+        mock_str.return_value = {"status": "ok", "partners": []}
+        mock_struct.return_value = StructurePayload(pdb_data=SAMPLE_PDB, source="AlphaFold DB v6", accession="AF-P04637-F1", mean_plddt=82.4)
+
+        payload = IngestService.process({"raw_text": "NM_000546.6"})
+        self.assertEqual(payload.metadata["identifier_type"], "refseq")
+        proj = AnalysisProject.objects.create(
+            user=self.user_a,
+            title=payload.title,
+            input_type=payload.input_type,
+            sequence_type=payload.sequence_type,
+            input_sequence=payload.normalized_input,
+            sequence_hash=payload.sequence_hash,
+            input_metadata=payload.metadata,
+        )
+        run_analysis_pipeline(str(proj.id))
+        proj.refresh_from_db()
+        self.assertEqual(proj.status, "COMPLETED")
+        self.assertEqual(proj.result.uniprot_id, "P04637")
+        self.assertEqual(proj.result.gene_symbol, "TP53")
+
+    def test_caller_scoped_dedup_csv_formula_neutralization_and_throttles(self):
+        from analysis.views import (
+            APITokenView,
+            ExportAnonThrottle,
+            ExportUserThrottle,
+            ProjectExportView,
+            ProjectStatusView,
+            StatusAnonThrottle,
+            StatusUserThrottle,
+            TokenUserThrottle,
+            _csv_safe,
+            _sanitize_slug,
+        )
+
+        # Verify scoped throttle classes are attached with expected scopes & fallback rates
+        self.assertEqual(ProjectStatusView.throttle_classes, [StatusAnonThrottle, StatusUserThrottle])
+        self.assertEqual(ProjectExportView.throttle_classes, [ExportAnonThrottle, ExportUserThrottle])
+        self.assertEqual(APITokenView.throttle_classes, [TokenUserThrottle])
+        self.assertEqual(StatusAnonThrottle().get_rate(), "600/hour")
+        self.assertEqual(StatusUserThrottle().get_rate(), "2400/hour")
+        self.assertEqual(ExportAnonThrottle().get_rate(), "60/hour")
+        self.assertEqual(ExportUserThrottle().get_rate(), "300/hour")
+        self.assertEqual(TokenUserThrottle().get_rate(), "20/hour")
+
+        # Verify CSV formula neutralization & slug sanitization
+        self.assertEqual(_csv_safe("=HYPERLINK(1)"), "'=HYPERLINK(1)")
+        self.assertEqual(_csv_safe("+CMD()"), "'+CMD()")
+        self.assertEqual(_csv_safe("-2+3"), "'-2+3")
+        self.assertEqual(_csv_safe("@SUM(A1)"), "'@SUM(A1)")
+        self.assertEqual(_csv_safe(-1.0), -1.0)
+        self.assertEqual(_sanitize_slug('TP53"; evil\r\n.csv'), "TP53___evil__.csv")
+
+        # Verify caller-scoped deduplication: User A's completed project must NOT leak to User B
+        payload = IngestService.process({"raw_text": "P04637", "tissue_context": "SecretTissue"})
+        proj_a = AnalysisProject.objects.create(
+            user=self.user_a,
+            title="User A Secret",
+            input_type=payload.input_type,
+            sequence_type=payload.sequence_type,
+            input_sequence=payload.normalized_input,
+            sequence_hash=payload.sequence_hash,
+            input_metadata=payload.metadata,
+            status="COMPLETED",
+        )
+        AnalysisResult.objects.create(
+            project=proj_a,
+            organism="Homo sapiens",
+            gene_symbol="TP53",
+            report={"text": "secret", "data": {}},
+        )
+
+        # Different tissue_context produces a different hash
+        payload_diff_tissue = IngestService.process({"raw_text": "P04637", "tissue_context": "Liver"})
+        self.assertNotEqual(payload.sequence_hash, payload_diff_tissue.sequence_hash)
+
+        # User B submitting same input + tissue must NOT hit User A's cache
+        client_b = Client()
+        client_b.force_login(self.user_b)
+        with patch("analysis.views.run_analysis_pipeline.delay") as mock_delay:
+            mock_delay.return_value = SimpleNamespace(id="fake-task-id")
+            resp_b = client_b.post(
+                reverse("analyze"),
+                data={"raw_text": "P04637", "tissue_context": "SecretTissue"},
+                content_type="application/json",
+            )
+            self.assertEqual(resp_b.status_code, 201)
+            self.assertFalse(resp_b.json()["cache_hit"])
+            mock_delay.assert_called_once()
+
+        # Non-coding variant FASTA export returns 404 instead of raw coordinates
+        nc_proj = AnalysisProject.objects.create(
+            user=self.user_a,
+            title="Non-coding Variant",
+            input_type="VARIANT",
+            sequence_type="VARIANT",
+            input_sequence="chr9:128225994:G>A",
+            status="COMPLETED",
+        )
+        AnalysisResult.objects.create(
+            project=nc_proj,
+            organism="Homo sapiens",
+            gene_symbol="",
+            translated_sequence="",
+            report={"text": "ok", "data": {}},
+        )
+        client_a = Client()
+        client_a.force_login(self.user_a)
+        fasta_resp = client_a.get(reverse("api_project_export", args=[nc_proj.id, "fasta"]))
+        self.assertEqual(fasta_resp.status_code, 404)
+
+        # APITokenView sets Cache-Control: no-store, private
+        tok_resp = client_a.get(reverse("api_token"))
+        self.assertEqual(tok_resp.status_code, 200)
+        self.assertIn("no-store", tok_resp["Cache-Control"])
+
+    def test_ingest_security_and_narrative_edge_cases(self):
+        # Null byte rejected
+        with self.assertRaises(ValidationError):
+            IngestService.process({"raw_text": "ATGGCC\x00CTGTGGATGCGCCTCCTG"})
+        # ref == alt rejected
+        with self.assertRaises(ValidationError):
+            IngestService.process({"raw_text": "chr17:7674220:C>C"})
+        # Over-length DNA rejected (>50,000 nt)
+        with self.assertRaises(ValidationError):
+            IngestService.process({"raw_text": "A" * 50_001, "input_mode": "dna"})
+        # ENSG without underscore accepted in HGVS
+        p_ensg = IngestService.process({"raw_text": "ENSG00000141510:g.7674220C>T"})
+        self.assertEqual(p_ensg.input_type, "VARIANT")
+        # Case-insensitive AA shorthand
+        p_case = IngestService.process({"raw_text": "TP53 p.r248q"})
+        self.assertEqual(p_case.metadata["primary_variant"]["old_aa"], "R")
+        self.assertEqual(p_case.metadata["primary_variant"]["new_aa"], "Q")
+
+        # Narrative: no duplicate electrostatic sentence, no cavity on nonsense, <0.01% formatting
+        bio_rq = BiophysicalEngine.calculate_deltas("R", "Q", position=248)
+        narr_rq = NarrativeComposer.generate_reports({"organism": "Homo sapiens", "gene_symbol": "TP53", "biophysics": bio_rq})
+        self.assertEqual(narr_rq["plain"].lower().count("electrostatic"), 1)
+
+        bio_stop = BiophysicalEngine.calculate_deltas("W", "*", position=53)
+        narr_stop = NarrativeComposer.generate_reports({
+            "organism": "Homo sapiens",
+            "gene_symbol": "TP53",
+            "biophysics": bio_stop,
+            "alphagenome": {"status": "ok", "avi_scores": {"phred_score": 45.0, "top_percentile": 0.003}},
+        })
+        self.assertNotIn("cavity", narr_stop["plain"].lower())
+        self.assertIn("<0.01%", narr_stop["plain"])
+        self.assertIn("<0.01%", narr_stop["technical"])

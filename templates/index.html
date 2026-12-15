@@ -345,13 +345,22 @@
                             </div>
                         </div>
 
-                        <!-- pLDDT Confidence Legend -->
+                        <!-- pLDDT Confidence Legend (Predicted Structures) -->
                         <div id="plddt-legend" class="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
                             <span class="font-semibold text-slate-300">pLDDT Confidence:</span>
                             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#0053D6]"></span>Very High (≥90)</span>
                             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#65CBF3]"></span>Confident (70–90)</span>
                             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#FFDB13]"></span>Low (50–70)</span>
                             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#FF7D45]"></span>Very Low (&lt;50)</span>
+                        </div>
+
+                        <!-- Experimental B-factor Legend (RCSB PDB Structures) -->
+                        <div id="bfactor-legend" class="hidden flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
+                            <span class="font-semibold text-slate-300">Experimental B-factor (not pLDDT):</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#38bdf8]"></span>Rigid (&le;25 A^2)</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#34d399]"></span>Moderate (25-50 A^2)</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#fbbf24]"></span>Flexible (50-75 A^2)</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#fb7185]"></span>High Mobility (&gt;75 A^2)</span>
                         </div>
 
                         <div id="molecule-viewer" class="molecule-container border border-slate-800"></div>
@@ -408,5 +417,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{% static 'js/workbench.js' %}?v=20261214c" defer></script>
+<script src="{% static 'js/workbench.js' %}?v=20261214d" defer></script>
 {% endblock %}

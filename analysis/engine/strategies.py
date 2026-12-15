@@ -83,6 +83,7 @@ class HumanStrategy(AnalysisStrategy):
         resolved_variant_str = context.get("resolved_variant_str")
         rsid = context.get("rsid")
         variant_code = context.get("variant_code")
+        hgvs_c = context.get("hgvs_c")
         mutations = context.get("mutations") or []
 
         if not uniprot_data and gene and not str(gene).lower().startswith("unknown"):
@@ -110,11 +111,14 @@ class HumanStrategy(AnalysisStrategy):
                 gene_symbol=gene,
                 genomic_interval=genomic_interval,
                 biosample=tissue_context,
+                genome_build=genome_build,
             ),
         }
 
-        if variant_code or rsid:
-            fanout["clinvar"] = lambda: ClinVarClient.fetch_variant_data(gene, variant_code=variant_code, rsid=rsid)
+        if variant_code or rsid or hgvs_c:
+            fanout["clinvar"] = lambda: ClinVarClient.fetch_variant_data(
+                gene, variant_code=variant_code, rsid=rsid, hgvs_c=hgvs_c
+            )
         if resolved_variant_str and ">" in resolved_variant_str:
             fanout["gnomad_variant"] = lambda: GnomADClient.fetch_variant_frequency(
                 resolved_variant_str, genome_build=genome_build

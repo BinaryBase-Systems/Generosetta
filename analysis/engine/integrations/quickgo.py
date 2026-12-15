@@ -1,4 +1,5 @@
 import logging
+import urllib.parse
 from typing import Any
 
 from analysis.engine.http_client import cached_get_json
@@ -50,10 +51,9 @@ class QuickGOClient:
             timeout=12,
             cache_prefix="quickgo_exp",
         )
-        results = (data or {}).get("results") or []
-        evidence_scope = "Wet-Lab Experimental"
+        results = list((data or {}).get("results") or [])
 
-        # 2. Fallback to all curated/electronic annotations if experimental list is sparse
+        # 2. Merge broad annotations when experimental list is sparse (preserving any experimental hits)
         if len(results) < 3:
             broad_data = cached_get_json(
                 f"{QuickGOClient.BASE_URL}/annotation/search",
@@ -63,8 +63,7 @@ class QuickGOClient:
             )
             broad_results = (broad_data or {}).get("results") or []
             if broad_results:
-                results = broad_results
-                evidence_scope = "Wet-Lab + Curated"
+                results = results + list(broad_results)
 
         if not results:
             return {
@@ -75,7 +74,7 @@ class QuickGOClient:
                 "cellular_component": [],
             }
 
-        # Deduplicate by GO ID, keeping highest-priority evidence
+        # Deduplicate by GO ID, keeping highest-priority evidence (experimental > curated > IEA)
         by_go_id: dict[str, dict[str, Any]] = {}
         for row in results:
             go_id = row.get("goId")
@@ -84,10 +83,14 @@ class QuickGOClient:
             eco = row.get("evidenceCode", "")
             go_ev = row.get("goEvidence", "") or EXPERIMENTAL_ECO_CODES.get(eco, "CURATED")
             is_exp = eco in EXPERIMENTAL_ECO_CODES or go_ev in {"EXP", "IDA", "IPI", "IMP", "IGI", "IEP"}
+            is_iea = go_ev.upper() == "IEA" or eco == "ECO:0000501"
 
             existing = by_go_id.get(go_id)
-            if existing and existing["is_experimental"] and not is_exp:
-                continue
+            if existing:
+                if existing["is_experimental"] and not is_exp:
+                    continue
+                if not existing["is_experimental"] and not existing.get("is_electronic") and is_iea:
+                    continue
 
             by_go_id[go_id] = {
                 "go_id": go_id,
@@ -96,16 +99,24 @@ class QuickGOClient:
                 "evidence_code": go_ev,
                 "eco_id": eco,
                 "is_experimental": is_exp,
+                "is_electronic": is_iea,
                 "assigned_by": row.get("assignedBy", ""),
-                "url": f"https://www.ebi.ac.uk/QuickGO/term/{go_id}",
+                "url": f"https://www.ebi.ac.uk/QuickGO/term/{urllib.parse.quote(go_id, safe='')}",
             }
 
-        # Resolve human-readable GO term names & definitions in one batched call
-        go_ids = list(by_go_id.keys())[:40]
+        # Prioritize experimental GO IDs first when batch-fetching term names in chunks of 40
+        ordered_ids = [
+            gid
+            for gid, _ in sorted(
+                by_go_id.items(),
+                key=lambda kv: (not kv[1]["is_experimental"], kv[1]["is_electronic"], kv[0]),
+            )
+        ]
         term_names: dict[str, dict[str, str]] = {}
-        if go_ids:
+        for i in range(0, min(len(ordered_ids), 80), 40):
+            chunk_ids = ordered_ids[i : i + 40]
             terms_data = cached_get_json(
-                f"{QuickGOClient.BASE_URL}/ontology/go/terms/{','.join(go_ids)}",
+                f"{QuickGOClient.BASE_URL}/ontology/go/terms/{urllib.parse.quote(','.join(chunk_ids), safe=',')}",
                 timeout=12,
                 cache_prefix="quickgo_terms",
             )
@@ -131,10 +142,28 @@ class QuickGOClient:
             if aspect in grouped:
                 grouped[aspect].append(item)
 
-        # Sort experimental first, then alphabetically
+        # Sort experimental first, then non-electronic curated, then alphabetically
         for key in grouped:
-            grouped[key].sort(key=lambda x: (not x["is_experimental"], x["name"]))
+            grouped[key].sort(key=lambda x: (not x["is_experimental"], x["is_electronic"], x["name"]))
             grouped[key] = grouped[key][:12]
+
+        final_items = [item for bucket in grouped.values() for item in bucket]
+        has_exp = any(item["is_experimental"] for item in final_items)
+        has_non_exp = any(not item["is_experimental"] for item in final_items)
+        has_iea = any(item["is_electronic"] for item in final_items)
+        for item in final_items:
+            item.pop("is_electronic", None)
+
+        if has_exp and not has_non_exp:
+            evidence_scope = "Wet-Lab Experimental"
+        elif has_exp and has_iea:
+            evidence_scope = "Wet-Lab + Curated / Electronic"
+        elif has_exp:
+            evidence_scope = "Wet-Lab + Curated"
+        elif has_iea:
+            evidence_scope = "Curated / Electronic"
+        else:
+            evidence_scope = "Curated"
 
         return {
             "status": "ok",
@@ -144,5 +173,5 @@ class QuickGOClient:
             "biological_process": grouped["biological_process"],
             "molecular_function": grouped["molecular_function"],
             "cellular_component": grouped["cellular_component"],
-            "portal_url": f"https://www.ebi.ac.uk/QuickGO/annotations?geneProductId={gene_product_id}",
+            "portal_url": f"https://www.ebi.ac.uk/QuickGO/annotations?geneProductId={urllib.parse.quote(gene_product_id, safe='')}",
         }
