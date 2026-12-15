@@ -1,6 +1,7 @@
 .git
 .gitignore
 .env
+.env.*
 .venv
 __pycache__
 venv
@@ -8,3 +9,6 @@ staticfiles
 nginx
 node_modules
 scripts/og/node_modules
+db.sqlite3
+*.log
+test.fasta

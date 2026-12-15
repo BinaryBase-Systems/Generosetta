@@ -6,7 +6,8 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib import admin
 from django.http import HttpResponse
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.generic import TemplateView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from analysis.views import docs_page, index, project_detail_page, projects_dashboard
@@ -39,8 +40,51 @@ def favicon_ico(request):
     return HttpResponse(status=404)
 
 
+_NON_SMTP_EMAIL_BACKENDS = {
+    "django.core.mail.backends.dummy.EmailBackend",
+    "django.core.mail.backends.console.EmailBackend",
+    "django.core.mail.backends.locmem.EmailBackend",
+}
+
+
+class PasswordResetDisabledView(TemplateView):
+    """GET-only informational view when outbound SMTP is not configured (POST -> 405)."""
+
+    template_name = "account/password_reset.html"
+    http_method_names = ["get", "head", "options"]
+
+
+_password_reset_disabled_patterns = (
+    [
+        path(
+            "accounts/password/reset/",
+            PasswordResetDisabledView.as_view(),
+            name="account_reset_password",
+        ),
+        path(
+            "accounts/password/reset/done/",
+            PasswordResetDisabledView.as_view(),
+            name="account_reset_password_done",
+        ),
+        path(
+            "accounts/password/reset/key/done/",
+            PasswordResetDisabledView.as_view(),
+            name="account_reset_password_from_key_done",
+        ),
+        re_path(
+            r"^accounts/password/reset/key/(?P<uidb36>[0-9A-Za-z]+)-(?P<key>.+)/$",
+            PasswordResetDisabledView.as_view(),
+            name="account_reset_password_from_key",
+        ),
+    ]
+    if settings.EMAIL_BACKEND in _NON_SMTP_EMAIL_BACKENDS
+    else []
+)
+
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+    *_password_reset_disabled_patterns,
     path("accounts/", include("allauth.urls")),
     path("api/", include("analysis.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),

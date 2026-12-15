@@ -39,7 +39,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt \
     && rm -rf /wheels
 
-COPY --chown=appuser:appgroup . .
+COPY . .
 
 RUN mkdir -p /app/staticfiles && chown -R appuser:appgroup /app/staticfiles
 

@@ -192,6 +192,7 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.SessionAuthentication",
         "rest_framework.authentication.TokenAuthentication",
     ],
+    "NUM_PROXIES": int(os.getenv("DRF_NUM_PROXIES", "1")),
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
@@ -201,6 +202,11 @@ REST_FRAMEWORK = {
         "user": os.getenv("DRF_THROTTLE_USER", "600/hour"),
         "analyze_anon": os.getenv("DRF_THROTTLE_ANALYZE_ANON", "15/hour"),
         "analyze_user": os.getenv("DRF_THROTTLE_ANALYZE_USER", "90/hour"),
+        "status_anon": os.getenv("DRF_THROTTLE_STATUS_ANON", "600/hour"),
+        "status_user": os.getenv("DRF_THROTTLE_STATUS_USER", "2400/hour"),
+        "export_anon": os.getenv("DRF_THROTTLE_EXPORT_ANON", "60/hour"),
+        "export_user": os.getenv("DRF_THROTTLE_EXPORT_USER", "300/hour"),
+        "token_user": os.getenv("DRF_THROTTLE_TOKEN_USER", "20/hour"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -263,14 +269,23 @@ if not DEBUG and not TESTING:
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
-# Email (console fallback in local dev so optional verification never fails without SMTP)
-EMAIL_BACKEND = os.getenv(
-    "EMAIL_BACKEND",
-    "django.core.mail.backends.console.EmailBackend",
+# Email: default to dummy backend in production so verification/reset tokens
+# are never printed to container stdout when no SMTP server is configured.
+_default_email_backend = (
+    "django.core.mail.backends.dummy.EmailBackend"
+    if (not DEBUG and not TESTING)
+    else "django.core.mail.backends.console.EmailBackend"
 )
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "").strip() or _default_email_backend
 
 
 # django-allauth 65.x Configuration (Email/Password + Google OAuth + Guest Mode)
+ACCOUNT_ADAPTER = "core.adapters.AccountAdapter"
+ACCOUNT_RATE_LIMITS = {
+    "login_failed": os.getenv("ALLAUTH_RATE_LOGIN_FAILED", "5/300s/ip,5/300s/key"),
+    "login": os.getenv("ALLAUTH_RATE_LOGIN", "10/m/ip"),
+    "signup": os.getenv("ALLAUTH_RATE_SIGNUP", "5/m/ip"),
+}
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*"]
@@ -283,6 +298,7 @@ LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
 
 # Social Auth: Google OAuth2
+SOCIALACCOUNT_ADAPTER = "core.adapters.SocialAccountAdapter"
 SOCIALACCOUNT_LOGIN_ON_GET = False  # Enforces CSRF-protected POST button
 SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
