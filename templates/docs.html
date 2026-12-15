@@ -118,11 +118,11 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                     <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
                         <p class="font-semibold text-sky-300">Human TP53 p.R248Q</p>
-                        <p class="text-slate-400">Classic human hotspot missense shorthand. Fires UniProt, ClinVar, gnomAD, QuickGO, Human Protein Atlas, InterPro, STRING, AlphaFold DB, and AlphaGenome Atlas links.</p>
+                        <p class="text-slate-400">Classic human hotspot missense shorthand. Fires Ensembl VEP (MANE Select + AlphaMissense), UniProt, ClinVar, gnomAD, QuickGO, Human Protein Atlas, InterPro, STRING, AlphaFold DB, and the bundled <code>alphagenome</code> SDK for live 18-modality AVI scoring (Phred score, genome-wide percentile, 18 feature attributions) plus Atlas links.</p>
                     </div>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
                         <p class="font-semibold text-purple-300">Genomic SNV chr17:7674220:C&gt;T</p>
-                        <p class="text-slate-400">GRCh38 genomic coordinate resolved via Ensembl VEP with AlphaMissense, SIFT, PolyPhen, ClinVar, gnomAD allele frequency, and AlphaGenome track links.</p>
+                        <p class="text-slate-400">GRCh38 genomic coordinate resolved via Ensembl VEP on TP53 p.R248Q with AlphaMissense, SIFT, PolyPhen, ClinVar, gnomAD allele frequency, and live 18-modality AlphaGenome AVI + Atlas track links.</p>
                     </div>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
                         <p class="font-semibold text-fuchsia-300">Regulatory Variant chr9:128225994:G&gt;A</p>
@@ -182,8 +182,8 @@
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-semibold text-emerald-300 whitespace-nowrap">Gene / Accession</td>
-                                <td class="px-4 py-3 font-mono"><code>TP53</code>, <code>INS</code>, <code>P04637</code>, <code>ENSG00000141510</code>, <code>NM_000546.6</code></td>
-                                <td class="px-4 py-3">Instant lookup via UniProt and Ensembl with zero BLAST wait time.</td>
+                                <td class="px-4 py-3 font-mono"><code>TP53</code>, <code>INS</code>, <code>P04637</code>, <code>ENSG00000141510</code>, <code>NM_000546.6</code>, <code>NP_000537.3</code></td>
+                                <td class="px-4 py-3">Instant lookup via UniProt, Ensembl, and NCBI RefSeq (<code>NM_</code>/<code>NP_</code> accessions supported) with zero BLAST wait time.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -193,7 +193,7 @@
                     <p class="font-semibold text-slate-200">Size Limits &amp; Advanced Options</p>
                     <ul class="list-disc ml-5 space-y-1 text-slate-400">
                         <li><strong>Payload Cap:</strong> Up to <strong>250 KB</strong> for both uploaded files and pasted text (focused on gene-level and clinical callset speed rather than whole genomes).</li>
-                        <li><strong>Human Reference Build:</strong> Choose <code>GRCh38</code> (default) or <code>GRCh37</code> for Ensembl VEP and gnomAD queries.</li>
+                        <li><strong>Human Reference Build:</strong> Choose <code>GRCh38</code> (default) or <code>GRCh37</code> for Ensembl VEP and gnomAD queries. AlphaGenome is GRCh38-only; non-GRCh38 inputs skip AlphaGenome cleanly with an informational notice.</li>
                         <li><strong>Translation Genetic Code:</strong> Auto-selected by organism, or override manually to Standard (Table 1), Bacterial/Archaeal (Table 11), or Vertebrate Mitochondrial (Table 2).</li>
                         <li><strong>Target Tissue / Cell Line:</strong> Optional biosample hint (for example <code>K562</code>, <code>Liver</code>, <code>Brain</code>) applied to AlphaGenome Atlas filters.</li>
                         <li><strong>Bypass Cache:</strong> Check this box in Advanced Options to force fresh upstream API lookups instead of reusing a cached SHA-256 sequence result.</li>
@@ -227,7 +227,7 @@
                     </li>
                     <li class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
                         <span class="font-mono text-sky-400 font-bold">STEP 5 · 3D STRUCTURE &amp; RESIDUE BURIAL</span>
-                        <p class="text-slate-300">Resolves 3D coordinates via the waterfall (AlphaFold DB v4 &rarr; RCSB PDB &rarr; ESMFold) and computes 10 Å C-alpha neighbor density and local pLDDT around each mutated site.</p>
+                        <p class="text-slate-300">Resolves 3D coordinates via the waterfall (AlphaFold DB &rarr; RCSB PDB &rarr; ESMFold) and computes 10 Å C-alpha neighbor density plus local pLDDT (or crystallographic B-factor for experimental RCSB PDB structures) around each mutated site.</p>
                     </li>
                     <li class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1">
                         <span class="font-mono text-sky-400 font-bold">STEP 6 · DUAL-MODE REPORT SYNTHESIS</span>
@@ -249,7 +249,7 @@
                 <div class="border-t border-slate-800 pt-4 space-y-2">
                     <h3 class="text-base font-bold text-sky-300">5.1 Overview Tab</h3>
                     <p class="text-sm text-slate-300 leading-relaxed">
-                        Shows the synthesized summary of your sequence or variant. Use the top switch to flip between <strong>Plain-English Story</strong> (clear narrative of biological role, tissue location, and mutation mechanism) and <strong>Technical Bioinformatician Brief</strong> (condensed IDs, E-values, LOEUF, BLOSUM62, and GO counts). Provenance pills show exactly which databases answered, total runtime, and whether a cached result was reused.
+                        Shows the synthesized summary of your sequence or variant. Use the top switch to flip between <strong>Plain-English Story</strong> (clear narrative of biological role, tissue location, and mutation mechanism) and <strong>Technical Bioinformatician Brief</strong> (condensed IDs, E-values, LOEUF, BLOSUM62, and GO counts). Provenance pills show exactly which databases answered, total runtime, and whether a cached result was reused. Below the narrative, quick-reference <strong>AlphaGenome AVI</strong> and <strong>Human Protein Atlas snapshot cards</strong> appear alongside a collapsible <strong>Literature References</strong> drawer with clickable PubMed PMIDs.
                     </p>
                 </div>
 
@@ -257,7 +257,7 @@
                 <div class="border-t border-slate-800 pt-4 space-y-3">
                     <h3 class="text-base font-bold text-sky-300">5.2 3D Structure &amp; Domains Tab</h3>
                     <p class="text-sm text-slate-300 leading-relaxed">
-                        GeneRosetta resolves structures in three tiers: first <strong>AlphaFold DB v4</strong> (instant, full-length with exact UniProt residue numbering), next an experimental <strong>RCSB PDB</strong> crystal/cryo-EM structure if available, and finally de novo <strong>Meta ESMFold</strong> (for novel, viral, or synthetic proteins up to 400 residues).
+                        GeneRosetta resolves structures in three tiers: first <strong>AlphaFold DB</strong> (instant, full-length with exact UniProt residue numbering), next an experimental <strong>RCSB PDB</strong> crystal/cryo-EM structure if available, and finally de novo <strong>Meta ESMFold</strong> (for novel, viral, or synthetic proteins up to 400 residues). Predicted structures (AlphaFold DB and ESMFold) display pLDDT confidence, whereas experimental RCSB PDB structures report crystallographic B-factor (A^2) instead of pLDDT.
                     </p>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2.5 text-xs">
                         <p class="font-semibold text-slate-200">How to read pLDDT Confidence colors (0 to 100 scale)</p>
@@ -279,11 +279,11 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-300">
                         <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
                             <p class="font-bold text-fuchsia-300">AlphaGenome (Research Use Only)</p>
-                            <p class="text-slate-400 leading-relaxed">Deep-links human genomic variants and loci directly into the AlphaGenome Atlas (RNA-seq expression, DNase chromatin accessibility, ChIP-TF binding, and Splice Junction Sashimi Ref vs. Alt tracks). When an optional <code>ALPHAGENOME_API_KEY</code> is configured on the server, live Variant Impact (AVI) scores also appear inline.</p>
+                            <p class="text-slate-400 leading-relaxed">Uses the bundled <code>alphagenome</code> SDK to compute live 18-modality AlphaGenome Variant Impact (AVI) scores (Phred score, genome-wide percentile, and 18 feature attributions) when <code>ALPHAGENOME_API_KEY</code> is configured, alongside direct AlphaGenome Atlas deep-links (RNA-seq, DNase chromatin accessibility, ChIP-TF, and Splice Junction Sashimi Ref vs. Alt tracks). AlphaGenome is strictly <strong>GRCh38-only</strong>; non-GRCh38 inputs (such as GRCh37) skip AlphaGenome cleanly with an amber notice.</p>
                         </div>
                         <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
                             <p class="font-bold text-sky-300">Ensembl VEP &amp; AlphaMissense</p>
-                            <p class="text-slate-400 leading-relaxed">Reports the molecular consequence (such as <code>missense_variant</code> or <code>stop_gained</code>) on the MANE Select or Canonical transcript, along with SIFT, PolyPhen-2, and <strong>AlphaMissense</strong> pathogenicity scores (0 = benign to 1 = likely pathogenic).</p>
+                            <p class="text-slate-400 leading-relaxed">Annotates genomic variants and HGVS protein shorthands (such as <code>TP53 p.R248Q</code>) on the MANE Select or Canonical transcript, reporting molecular consequence (such as <code>missense_variant</code> or <code>stop_gained</code>), HGVSc, SIFT, PolyPhen-2, and <strong>AlphaMissense</strong> pathogenicity scores (0 = benign to 1 = likely pathogenic).</p>
                         </div>
                         <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
                             <p class="font-bold text-rose-300">NCBI ClinVar Review Stars (0 to 4)</p>
@@ -316,7 +316,7 @@
                 <div class="border-t border-slate-800 pt-4 space-y-2">
                     <h3 class="text-base font-bold text-sky-300">5.5 Tissue Atlas (Human Protein Atlas) Tab</h3>
                     <p class="text-sm text-slate-300 leading-relaxed">
-                        Available for <em>Homo sapiens</em> genes. Shows <strong>Subcellular Spatial Localization</strong> (main and additional cellular organelles), top consensus <strong>RNA expression (nTPM)</strong>, <strong>RNA-protein verification reliability</strong>, and normal human tissue <strong>Immunohistochemistry (IHC)</strong> staining intensity bars (High = emerald, Medium = sky blue, Low = amber, Not detected = slate).
+                        Available for <em>Homo sapiens</em> genes. Shows <strong>Subcellular Spatial Localization</strong> (main and additional cellular organelles), <strong>51-tissue consensus RNA expression (nTPM) bars</strong> (top expressed tissues), <strong>RNA-protein verification reliability</strong>, and normal human tissue <strong>Immunohistochemistry (IHC)</strong> staining intensity bars (High = emerald, Medium = sky blue, Low = amber, Not detected = slate).
                     </p>
                 </div>
 
@@ -365,6 +365,9 @@
                         <p class="font-bold text-purple-300">Private by Default</p>
                         <p class="text-slate-400 leading-relaxed">Every project is strictly private to its owner (or creating guest session). Toggle <strong>Public Link</strong> on any result header when you want a read-only <code>/projects/&lt;uuid&gt;/</code> permalink for collaborators or papers.</p>
                     </div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 leading-relaxed">
+                    <strong>Password Reset Notice:</strong> Outbound SMTP email delivery is currently disabled on this deployment, so automated password reset emails are not sent. Please sign in with <strong>Google OAuth</strong>, continue in <strong>Guest Mode</strong>, or contact <a href="mailto:hello@binarybase.systems" class="text-sky-400 hover:underline">hello@binarybase.systems</a> for account assistance.
                 </div>
             </section>
 
@@ -452,10 +455,22 @@ dossier = requests.get(
   -H "Authorization: Token &lt;YOUR_TOKEN&gt;" \
   -F "sequence_file=@variants.vcf" \
   -F "genome_build=GRCh38"</pre>
-                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs text-slate-400 space-y-1 mt-2">
+                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs text-slate-400 space-y-1.5 mt-2">
                             <p class="font-semibold text-slate-200">Default Rate Limits</p>
-                            <p>Submissions (<code>/api/analyze/</code>): <strong>{{ throttle_rates.analyze_anon|default:"15/hour" }}</strong> (Guest) · <strong>{{ throttle_rates.analyze_user|default:"90/hour" }}</strong> (Signed In)</p>
-                            <p>General API reads: <strong>{{ throttle_rates.anon|default:"120/hour" }}</strong> (Guest) · <strong>{{ throttle_rates.user|default:"600/hour" }}</strong> (Signed In)</p>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-[11px]">
+                                    <thead class="text-slate-500 border-b border-slate-800">
+                                        <tr><th class="py-1 pr-2">Scope / Endpoint</th><th class="py-1 pr-2">Guest (Anon)</th><th class="py-1">Signed In</th></tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-800/60 text-slate-300 font-mono">
+                                        <tr><td class="py-1 pr-2 font-sans text-slate-400"><code>POST /api/analyze/</code></td><td class="py-1 pr-2">{{ throttle_rates.analyze_anon|default:"15/hour" }}</td><td class="py-1">{{ throttle_rates.analyze_user|default:"90/hour" }}</td></tr>
+                                        <tr><td class="py-1 pr-2 font-sans text-slate-400"><code>GET /api/status/{id}/</code></td><td class="py-1 pr-2">{{ throttle_rates.status_anon|default:"600/hour" }}</td><td class="py-1">{{ throttle_rates.status_user|default:"2400/hour" }}</td></tr>
+                                        <tr><td class="py-1 pr-2 font-sans text-slate-400"><code>GET /api/projects/{id}/export/{fmt}/</code></td><td class="py-1 pr-2">{{ throttle_rates.export_anon|default:"60/hour" }}</td><td class="py-1">{{ throttle_rates.export_user|default:"300/hour" }}</td></tr>
+                                        <tr><td class="py-1 pr-2 font-sans text-slate-400"><code>GET / POST /api/token/</code></td><td class="py-1 pr-2">-</td><td class="py-1">{{ throttle_rates.token_user|default:"20/hour" }}</td></tr>
+                                        <tr><td class="py-1 pr-2 font-sans text-slate-400">General API reads</td><td class="py-1 pr-2">{{ throttle_rates.anon|default:"120/hour" }}</td><td class="py-1">{{ throttle_rates.user|default:"600/hour" }}</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -518,6 +533,22 @@ dossier = requests.get(
     };
     syncAriaCurrent();
     document.addEventListener('scrollend', syncAriaCurrent);
+    let scrollSyncPending = false;
+    let lastScrollSync = 0;
+    const onScrollSync = () => {
+      if (scrollSyncPending) return;
+      const now = performance.now();
+      const delay = Math.max(0, 100 - (now - lastScrollSync));
+      scrollSyncPending = true;
+      setTimeout(() => {
+        requestAnimationFrame(() => {
+          scrollSyncPending = false;
+          lastScrollSync = performance.now();
+          syncAriaCurrent();
+        });
+      }, delay);
+    };
+    window.addEventListener('scroll', onScrollSync, { passive: true });
     window.addEventListener('hashchange', () => requestAnimationFrame(syncAriaCurrent));
     tocLinks.forEach((link) => {
       link.addEventListener('click', () => {

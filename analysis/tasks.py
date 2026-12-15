@@ -90,8 +90,10 @@ def run_analysis_pipeline(self, project_id):
         primary_new_aa: str | None = None
         primary_pos: int | None = None
         primary_variant_code: str | None = None
+        primary_hgvs_c: str | None = None
         resolved_variant_str: str | None = None
         rsid: str | None = None
+        orf_has_stop: bool = False
 
         # =====================================================================
         # BRANCH A: VCF / DIRECT VARIANT INPUT (Instant VEP + UniProt path)
@@ -143,6 +145,13 @@ def run_analysis_pipeline(self, project_id):
                         resolved_variant_str = vep_data.get("resolved_variant_str") or resolved_variant_str
                         rsid = vep_data.get("rsid") or rsid
                         ensembl_id = vep_data.get("ensembl_gene_id") or ensembl_id
+                        vep_hgvsp = (vep_data.get("hgvsp") or "").split(":")[-1]
+                        vep_hgvsc = (vep_data.get("hgvsc") or "").split(":")[-1]
+                        if vep_hgvsp:
+                            primary_variant_code = vep_hgvsp
+                            detected_mutations[0]["hgvs_p"] = vep_hgvsp
+                        if vep_hgvsc:
+                            primary_hgvs_c = vep_hgvsc
 
                 ensembl_gene_data = EnsemblClient.lookup_gene(gene_symbol, genome_build=genome_build)
                 if ensembl_gene_data:
@@ -167,15 +176,29 @@ def run_analysis_pipeline(self, project_id):
                     primary_old_aa = vep_data.get("old_aa")
                     primary_new_aa = vep_data.get("new_aa")
                     primary_pos = vep_data.get("protein_position")
+                    primary_hgvs_c = (vep_data.get("hgvsc") or "").split(":")[-1] or None
                     primary_variant_code = (
                         (vep_data.get("hgvsp") or "").split(":")[-1]
-                        or (vep_data.get("hgvsc") or "").split(":")[-1]
+                        or primary_hgvs_c
                         or resolved_variant_str
                     )
                     if primary_old_aa and primary_new_aa and primary_pos:
+                        conseq_low = str(vep_data.get("most_severe_consequence") or "").lower()
+                        if "frameshift" in conseq_low:
+                            mut_type = "frameshift"
+                        elif primary_new_aa == "*" or "stop_gained" in conseq_low:
+                            mut_type = "nonsense"
+                        elif "deletion" in conseq_low or primary_new_aa == "-":
+                            mut_type = "deletion"
+                        elif "insertion" in conseq_low or primary_old_aa == "-":
+                            mut_type = "insertion"
+                        elif "synonymous" in conseq_low:
+                            mut_type = "synonymous"
+                        else:
+                            mut_type = "missense"
                         detected_mutations = [
                             {
-                                "type": "nonsense" if primary_new_aa == "*" else "missense",
+                                "type": mut_type,
                                 "position": primary_pos,
                                 "old_aa": primary_old_aa,
                                 "new_aa": primary_new_aa,
@@ -237,22 +260,52 @@ def run_analysis_pipeline(self, project_id):
                     ensembl_id = ensembl_gene_data.get("ensembl_id", "")
                     gene_symbol = ensembl_gene_data.get("gene_symbol") or ident
                     genomic_interval = ensembl_gene_data.get("genomic_interval", "")
-                    organism = "Homo sapiens"
-                    taxon_id = 9606
-                    uniprot_data = UniProtClient.fetch_protein_data("Homo sapiens", gene_symbol, taxon_id=9606)
-                    if isinstance(uniprot_data, dict):
+                    organism = ensembl_gene_data.get("organism") or "Unknown"
+                    taxon_id = ensembl_gene_data.get("taxon_id")
+                    uniprot_data = UniProtClient.fetch_protein_data(organism, gene_symbol, taxon_id=taxon_id)
+                    if isinstance(uniprot_data, dict) and uniprot_data.get("uniprot_id"):
                         uniprot_id = uniprot_data.get("uniprot_id", "")
                         protein_sequence = uniprot_data.get("canonical_sequence", "")
+                        organism = uniprot_data.get("organism") or organism
+                        taxon_id = taxon_id or uniprot_data.get("taxon_id")
+            elif id_type == "refseq":
+                uniprot_data = UniProtClient.fetch_by_refseq(ident)
+                if isinstance(uniprot_data, dict) and uniprot_data.get("uniprot_id"):
+                    uniprot_id = uniprot_data.get("uniprot_id", "")
+                    gene_symbol = uniprot_data.get("gene_symbol") or ident
+                    organism = uniprot_data.get("organism") or "Unknown"
+                    taxon_id = uniprot_data.get("taxon_id")
+                    ensembl_id = uniprot_data.get("ensembl_gene_id", "")
+                    protein_sequence = uniprot_data.get("canonical_sequence", "")
+                    if taxon_id == 9606 and (ensembl_id or gene_symbol):
+                        ensembl_gene_data = EnsemblClient.lookup_gene(
+                            ensembl_id or gene_symbol, genome_build=genome_build
+                        )
+                        if ensembl_gene_data:
+                            ensembl_id = ensembl_id or ensembl_gene_data.get("ensembl_id", "")
+                            genomic_interval = ensembl_gene_data.get("genomic_interval", "")
+                else:
+                    ensembl_gene_data = EnsemblClient.lookup_refseq_xref(ident, genome_build=genome_build)
+                    if ensembl_gene_data:
+                        ensembl_id = ensembl_gene_data.get("ensembl_id", "")
+                        gene_symbol = ensembl_gene_data.get("gene_symbol") or ident
+                        genomic_interval = ensembl_gene_data.get("genomic_interval", "")
+                        organism = ensembl_gene_data.get("organism") or "Homo sapiens"
+                        taxon_id = ensembl_gene_data.get("taxon_id") or 9606
+                        uniprot_data = UniProtClient.fetch_protein_data(organism, gene_symbol, taxon_id=taxon_id)
+                        if isinstance(uniprot_data, dict) and uniprot_data.get("uniprot_id"):
+                            uniprot_id = uniprot_data.get("uniprot_id", "")
+                            protein_sequence = uniprot_data.get("canonical_sequence", "")
             else:
-                # Gene symbol or RefSeq: try Human Ensembl + UniProt first, then universal UniProt
+                # Gene symbol: try Human Ensembl + UniProt first, then universal UniProt
                 ensembl_gene_data = EnsemblClient.lookup_gene(ident, genome_build=genome_build)
                 if ensembl_gene_data:
                     ensembl_id = ensembl_gene_data.get("ensembl_id", "")
                     gene_symbol = ensembl_gene_data.get("gene_symbol") or ident
                     genomic_interval = ensembl_gene_data.get("genomic_interval", "")
-                    organism = "Homo sapiens"
-                    taxon_id = 9606
-                    uniprot_data = UniProtClient.fetch_protein_data("Homo sapiens", gene_symbol, taxon_id=9606)
+                    organism = ensembl_gene_data.get("organism") or "Homo sapiens"
+                    taxon_id = ensembl_gene_data.get("taxon_id") or 9606
+                    uniprot_data = UniProtClient.fetch_protein_data(organism, gene_symbol, taxon_id=taxon_id)
                 else:
                     uniprot_data = UniProtClient.fetch_protein_data(None, ident)
                     if isinstance(uniprot_data, dict) and uniprot_data.get("uniprot_id"):
@@ -306,9 +359,10 @@ def run_analysis_pipeline(self, project_id):
                     project.input_sequence,
                     genetic_code=table_id,
                     genetic_code_name=table_name,
-                    preferred_frame=scan.hsp_frame,
+                    preferred_frame=scan.hsp_frame if scan.blast_program in ("blastx", "tblastn") else None,
                 )
                 protein_sequence = orf_res.protein_sequence
+                orf_has_stop = orf_res.has_stop_codon
                 orf_dict = orf_res.to_dict()
 
             # Fetch canonical UniProt entry & auto-detect mutations by pairwise alignment!
@@ -322,7 +376,10 @@ def run_analysis_pipeline(self, project_id):
                     canonical_seq = uniprot_data.get("canonical_sequence", "")
                     if canonical_seq and protein_sequence:
                         alignment_dict = VariantAlignmentCaller.align_and_call(
-                            protein_sequence, canonical_seq, gene_symbol=gene_symbol
+                            protein_sequence,
+                            canonical_seq,
+                            gene_symbol=gene_symbol,
+                            has_stop_codon=orf_has_stop,
                         )
                         detected_mutations = alignment_dict.get("mutations") or []
                         if detected_mutations:
@@ -363,6 +420,7 @@ def run_analysis_pipeline(self, project_id):
             "new_aa": primary_new_aa,
             "position": primary_pos,
             "variant_code": primary_variant_code,
+            "hgvs_c": primary_hgvs_c,
             "resolved_variant_str": resolved_variant_str,
             "rsid": rsid,
             "mutations": detected_mutations,
@@ -400,7 +458,10 @@ def run_analysis_pipeline(self, project_id):
                 pos = mut.get("position")
                 if pos:
                     mut["structure_context"] = BiophysicalEngine.analyze_3d_residue_context(
-                        struct_payload.pdb_data, pos, plddt_scale=struct_payload.plddt_scale
+                        struct_payload.pdb_data,
+                        pos,
+                        plddt_scale=struct_payload.plddt_scale,
+                        is_predicted=struct_payload.is_predicted,
                     )
 
         # =====================================================================
@@ -505,4 +566,7 @@ def run_analysis_pipeline(self, project_id):
 
     except Exception as exc:
         logger.exception("Pipeline Failed for Project %s: %s", project_id, exc)
-        _mark_failed(project_id, f"Analysis pipeline error: {exc}")
+        _mark_failed(
+            project_id,
+            "An unexpected error occurred while running the analysis pipeline. Please verify your input and try again.",
+        )

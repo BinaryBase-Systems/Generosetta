@@ -198,11 +198,32 @@ class AlphaGenomeClient:
         gene_symbol: str | None = None,
         genomic_interval: str | None = None,
         biosample: str = "",
+        genome_build: str = "GRCh38",
     ) -> dict[str, Any]:
         """
         Runs AlphaGenome analysis (live AVI scoring if API key + SDK available)
-        and always returns validated AlphaGenome Atlas deep-links.
+        and returns validated GRCh38 AlphaGenome Atlas deep-links.
+        Non-GRCh38 builds skip live AVI and coordinate deep-links to avoid build mismatch.
         """
+        build_clean = (genome_build or "GRCh38").strip()
+        if build_clean.upper() != "GRCH38":
+            return {
+                "status": "grch38_required",
+                "mode": "none",
+                "genome_build": build_clean,
+                "variant": None,
+                "gene": gene_symbol,
+                "biosample_filter": biosample or "All biosamples",
+                "research_use_only": True,
+                "disclaimer": RESEARCH_ONLY_NOTICE,
+                "message": (
+                    f"AlphaGenome AVI scoring and Atlas coordinate deep-links require GRCh38 (hg38). "
+                    f"Skipped for {build_clean} coordinates to prevent reference build mismatch."
+                ),
+                "links": {},
+                "avi_scores": None,
+            }
+
         clean_var = (variant_str or "").strip()
         is_vcf_style = bool(clean_var and clean_var.startswith("chr") and ">" in clean_var)
 
@@ -230,6 +251,7 @@ class AlphaGenomeClient:
             return {
                 "status": "not_applicable",
                 "mode": "none",
+                "genome_build": "GRCh38",
                 "research_use_only": True,
                 "disclaimer": RESEARCH_ONLY_NOTICE,
                 "links": {},
@@ -238,6 +260,7 @@ class AlphaGenomeClient:
         result: dict[str, Any] = {
             "status": "atlas_links_ready",
             "mode": "atlas_deep_link",
+            "genome_build": "GRCh38",
             "variant": clean_var if is_vcf_style else None,
             "gene": gene_symbol,
             "biosample_filter": biosample or "All biosamples",

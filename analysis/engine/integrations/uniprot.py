@@ -1,5 +1,6 @@
 import logging
 import re
+import urllib.parse
 from typing import Any
 
 from analysis.engine.http_client import cached_get_json
@@ -8,8 +9,17 @@ logger = logging.getLogger(__name__)
 
 _PUBMED_ID_RE = re.compile(r"PubMed:(\d+)")
 _PUBMED_PAREN_RE = re.compile(
-    r"\s*\((?:(?:PubMed:\d+|By similarity|Probable|Potential)(?:,\s*|;\s*)?)+\)"
+    r"\s*\((?:(?:PubMed:\d+|Ref\.\d+|By similarity|Probable|Potential)(?:,\s*|;\s*)?)+\)"
 )
+
+
+def _truncate_words(text: str, max_len: int = 260) -> str:
+    """Truncates prose cleanly at a word boundary with '...' instead of slicing mid-word."""
+    cleaned = " ".join((text or "").split()).strip()
+    if len(cleaned) <= max_len:
+        return cleaned
+    cut = cleaned[: max_len - 3].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return f"{cut}..." if cut else f"{cleaned[: max_len - 3]}..."
 
 
 def clean_uniprot_citations(text: str) -> tuple[str, list[str]]:
@@ -53,13 +63,42 @@ class UniProtClient:
             return None
         acc = accession.strip().upper()
         data = cached_get_json(
-            UniProtClient.ENTRY_URL.format(accession=acc),
+            UniProtClient.ENTRY_URL.format(accession=urllib.parse.quote(acc, safe="")),
             timeout=12,
             cache_prefix="uniprot_acc",
         )
         if not data or "primaryAccession" not in data:
             return None
         return UniProtClient._parse_entry(data)
+
+    @staticmethod
+    def fetch_by_refseq(accession: str) -> dict[str, Any] | None:
+        if not accession:
+            return None
+        clean_acc = re.sub(r"[^A-Za-z0-9_.]", "", accession.strip().upper())
+        if not clean_acc:
+            return None
+        acc_no_ver = clean_acc.split(".")[0]
+        queries = [
+            f"(xref:refseq-{clean_acc}) AND reviewed:true",
+            f"(xref:refseq-{acc_no_ver}) AND reviewed:true",
+            f"(xref:refseq-{acc_no_ver})",
+        ]
+        seen_q: set[str] = set()
+        for query in queries:
+            if query in seen_q:
+                continue
+            seen_q.add(query)
+            data = cached_get_json(
+                UniProtClient.SEARCH_URL,
+                params={"query": query, "format": "json", "fields": UniProtClient.FIELDS, "size": 3},
+                timeout=12,
+                cache_prefix="uniprot_refseq",
+            )
+            results = (data or {}).get("results") or []
+            if results:
+                return UniProtClient._parse_entry(results[0])
+        return None
 
     @staticmethod
     def fetch_protein_data(
@@ -154,7 +193,7 @@ class UniProtClient:
                         {
                             "name": dis.get("diseaseId", ""),
                             "acronym": dis.get("acronym", ""),
-                            "description": clean_desc[:240],
+                            "description": _truncate_words(clean_desc, max_len=260),
                         }
                     )
 
@@ -164,13 +203,18 @@ class UniProtClient:
             ftype = feat.get("type", "")
             if ftype in {"Active site", "Binding site"}:
                 loc = feat.get("location") or {}
-                start = (loc.get("start") or {}).get("value")
-                end = (loc.get("end") or {}).get("value")
+                raw_start = (loc.get("start") or {}).get("value")
+                raw_end = (loc.get("end") or {}).get("value")
                 ligand = (feat.get("ligand") or {}).get("name", "")
                 desc = feat.get("description") or ligand or ftype
-                if start is not None:
+                if raw_start is not None:
+                    try:
+                        start_i = int(raw_start)
+                        end_i = int(raw_end) if raw_end is not None else start_i
+                    except (TypeError, ValueError):
+                        continue
                     functional_sites.append(
-                        {"type": ftype, "start": start, "end": end or start, "description": desc}
+                        {"type": ftype, "start": start_i, "end": end_i, "description": desc}
                     )
 
         # Cross-references: PDB, Ensembl, AlphaFoldDB
@@ -209,6 +253,15 @@ class UniProtClient:
 
         seq_obj = entry.get("sequence") or {}
         canonical_sequence = seq_obj.get("value", "")
+        raw_len = seq_obj.get("length")
+        try:
+            seq_length = int(raw_len) if raw_len is not None else len(canonical_sequence)
+        except (TypeError, ValueError):
+            seq_length = len(canonical_sequence)
+        try:
+            taxon_int = int(taxon_id) if taxon_id is not None else None
+        except (TypeError, ValueError):
+            taxon_int = None
 
         return {
             "uniprot_id": acc,
@@ -217,8 +270,8 @@ class UniProtClient:
             "protein_name": rec_name,
             "gene_symbol": primary_gene,
             "organism": organism_name,
-            "taxon_id": taxon_id,
-            "length": seq_obj.get("length") or len(canonical_sequence),
+            "taxon_id": taxon_int,
+            "length": seq_length,
             "canonical_sequence": canonical_sequence,
             "function": function_text or "Function description unavailable in UniProt.",
             "pubmed_ids": pubmed_ids[:30],
@@ -229,5 +282,5 @@ class UniProtClient:
             "pdb_entries": pdb_entries[:5],
             "ensembl_gene_id": ensembl_gene_id,
             "alphafold_id": alphafold_ids[0] if alphafold_ids else acc,
-            "url": f"https://www.uniprot.org/uniprotkb/{acc}" if acc else "",
+            "url": f"https://www.uniprot.org/uniprotkb/{urllib.parse.quote(acc, safe='')}" if acc else "",
         }

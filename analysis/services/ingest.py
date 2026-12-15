@@ -1,5 +1,6 @@
 import hashlib
 import io
+import itertools
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -24,15 +25,17 @@ AA3_TO_AA1 = {
 
 # Variant & identifier patterns
 RE_GENOMIC_VARIANT = re.compile(
-    r"^(?:chr)?(?P<chrom>[0-9]{1,2}|X|Y|M|MT)[:\-_](?P<pos>\d+)[:\-_](?P<ref>[ACGTNacgtn]+)(?:>|[:\-_])(?P<alt>[ACGTNacgtn]+)$"
+    r"^(?:chr)?(?P<chrom>[1-9]|1[0-9]|2[0-2]|X|Y|MT|M)[:\-_](?P<pos>\d+)[:\-_](?P<ref>[ACGTNacgtn]+)(?:>|[:\-_])(?P<alt>[ACGTNacgtn]+)$"
 )
 RE_RSID = re.compile(r"^rs\d{3,}$", re.IGNORECASE)
 RE_HGVS_TRANSCRIPT = re.compile(
-    r"^(?P<acc>(?:NM|NR|NP|NC|XM|XP|ENST|ENSP|ENSG)_[0-9A-Za-z.]+|ENST\d+(?:\.\d+)?|ENSP\d+(?:\.\d+)?):(?P<change>[cgpmrn]\.\S+)$",
+    r"^(?P<acc>(?:NM|NR|NP|NC|XM|XP|ENST|ENSP|ENSG)_[0-9A-Za-z.]+|ENS[GTP]\d+(?:\.\d+)?)"
+    r":(?P<change>[cgpmrn]\.[A-Za-z0-9_.*+\-<>()=?]+)$",
     re.IGNORECASE,
 )
+RE_VCF_CHROM = re.compile(r"^(?:chr)?(?:[1-9]|1[0-9]|2[0-2]|X|Y|M|MT)$", re.IGNORECASE)
 RE_GENE_PROTEIN_VARIANT = re.compile(
-    r"^(?P<gene>[A-Za-z][A-Za-z0-9\-]{1,15})\s+(?:p\.)?(?P<old>[A-Z][a-z]{2}|[ACDEFGHIKLMNPQRSTVWY])(?P<pos>\d+)(?P<new>[A-Z][a-z]{2}|[ACDEFGHIKLMNPQRSTVWY\*])$"
+    r"^(?P<gene>[A-Za-z][A-Za-z0-9\-]{1,15})\s+(?:p\.)?(?P<old>[A-Za-z]{3}|[ACDEFGHIKLMNPQRSTVWYacdefghiklmnpqrstvwy])(?P<pos>\d+)(?P<new>[A-Za-z]{3}|[ACDEFGHIKLMNPQRSTVWYacdefghiklmnpqrstvwy\*])$"
 )
 RE_UNIPROT = re.compile(
     r"^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-\d+)?$"
@@ -42,6 +45,8 @@ RE_REFSEQ = re.compile(r"^(?:NM|NR|NP|XM|XP|NC)_\d+(?:\.\d+)?$", re.IGNORECASE)
 RE_GENE_SYMBOL = re.compile(r"^[A-Za-z][A-Za-z0-9\-_]{1,15}$")
 
 MAX_VCF_VARIANTS = 25
+MAX_DNA_NT = 50_000
+MAX_PROTEIN_AA = 15_000
 
 
 @dataclass
@@ -87,6 +92,8 @@ class IngestService:
             uploaded_file = validated_data["sequence_file"]
             filename = (uploaded_file.name or "").strip()
             raw_bytes = uploaded_file.read()
+            if b"\x00" in raw_bytes:
+                raise ValidationError("Uploaded file contains null bytes and is not valid plain-text input.")
             try:
                 raw_content = raw_bytes.decode("utf-8-sig")
             except UnicodeDecodeError as exc:
@@ -96,6 +103,8 @@ class IngestService:
             base_meta["source_filename"] = filename
         elif "raw_text" in validated_data:
             raw_content = validated_data["raw_text"]
+            if "\x00" in (raw_content or ""):
+                raise ValidationError("Input contains null bytes and is not valid plain-text input.")
         else:
             raise ValidationError("No input data provided.")
 
@@ -150,8 +159,16 @@ class IngestService:
         )
 
     @staticmethod
-    def _hash_input(input_type: str, normalized: str, genome_build: str = "GRCh38") -> str:
-        digest_src = f"{input_type}:{genome_build}:{normalized}".encode("utf-8")
+    def _hash_input(
+        input_type: str,
+        normalized: str,
+        genome_build: str = "GRCh38",
+        genetic_code: int = 0,
+        tissue_context: str = "",
+    ) -> str:
+        digest_src = (
+            f"{input_type}:{genome_build}:{int(genetic_code or 0)}:{(tissue_context or '').strip().lower()}:{normalized}"
+        ).encode("utf-8")
         return hashlib.sha256(digest_src).hexdigest()
 
     @staticmethod
@@ -162,8 +179,13 @@ class IngestService:
             ln = line.strip()
             if not ln or ln.startswith("#"):
                 continue
-            cols = ln.split("\t")
-            if len(cols) >= 5 and cols[1].isdigit() and re.match(r"^[ACGTNacgtn]+$", cols[3]):
+            cols = ln.split("\t") if "\t" in ln else ln.split()
+            if (
+                len(cols) >= 5
+                and cols[1].isdigit()
+                and RE_VCF_CHROM.match(cols[0])
+                and re.match(r"^[ACGTNacgtn]+$", cols[3])
+            ):
                 return True
         return False
 
@@ -180,7 +202,7 @@ class IngestService:
             if len(cols) < 5:
                 continue
             chrom_raw, pos_str, var_id, ref, alt_field = cols[:5]
-            if not pos_str.isdigit():
+            if not pos_str.isdigit() or not RE_VCF_CHROM.match(chrom_raw):
                 continue
 
             chrom = chrom_raw if chrom_raw.lower().startswith("chr") else f"chr{chrom_raw}"
@@ -194,6 +216,8 @@ class IngestService:
             for alt in alt_field.split(","):
                 alt_clean = alt.strip().upper()
                 if not re.match(r"^[ACGTN]+$", ref) or not re.match(r"^[ACGTN]+$", alt_clean):
+                    continue
+                if ref == alt_clean:
                     continue
                 total_records += 1
                 if len(variants) < MAX_VCF_VARIANTS:
@@ -234,7 +258,7 @@ class IngestService:
             input_type="VCF",
             sequence_type="VARIANT",
             normalized_input=normalized,
-            sequence_hash=IngestService._hash_input("VCF", normalized, base_meta["genome_build"]),
+            sequence_hash=IngestService._hash_input("VCF", normalized, base_meta["genome_build"], base_meta.get("genetic_code", 0), base_meta.get("tissue_context", "")),
             title=title[:200],
             metadata=meta,
         )
@@ -250,6 +274,8 @@ class IngestService:
             pos = int(m_gen.group("pos"))
             ref = m_gen.group("ref").upper()
             alt = m_gen.group("alt").upper()
+            if ref == alt:
+                raise ValidationError("Reference and alternate alleles are identical; no variant to analyze.")
             vstr = f"{chrom}:{pos}:{ref}>{alt}"
             variant_obj = {
                 "chrom": chrom,
@@ -264,7 +290,7 @@ class IngestService:
                 input_type="VARIANT",
                 sequence_type="VARIANT",
                 normalized_input=vstr,
-                sequence_hash=IngestService._hash_input("VARIANT", vstr, base_meta["genome_build"]),
+                sequence_hash=IngestService._hash_input("VARIANT", vstr, base_meta["genome_build"], base_meta.get("genetic_code", 0), base_meta.get("tissue_context", "")),
                 title=(custom_title or f"Variant {vstr}")[:200],
                 metadata=meta,
             )
@@ -278,7 +304,7 @@ class IngestService:
                 input_type="VARIANT",
                 sequence_type="VARIANT",
                 normalized_input=rsid,
-                sequence_hash=IngestService._hash_input("VARIANT", rsid, base_meta["genome_build"]),
+                sequence_hash=IngestService._hash_input("VARIANT", rsid, base_meta["genome_build"], base_meta.get("genetic_code", 0), base_meta.get("tissue_context", "")),
                 title=(custom_title or f"dbSNP {rsid}")[:200],
                 metadata=meta,
             )
@@ -299,7 +325,7 @@ class IngestService:
                 input_type="VARIANT",
                 sequence_type="VARIANT",
                 normalized_input=hgvs,
-                sequence_hash=IngestService._hash_input("VARIANT", hgvs, base_meta["genome_build"]),
+                sequence_hash=IngestService._hash_input("VARIANT", hgvs, base_meta["genome_build"], base_meta.get("genetic_code", 0), base_meta.get("tissue_context", "")),
                 title=(custom_title or f"HGVS {hgvs}")[:200],
                 metadata=meta,
             )
@@ -330,7 +356,7 @@ class IngestService:
                     input_type="VARIANT",
                     sequence_type="VARIANT",
                     normalized_input=norm,
-                    sequence_hash=IngestService._hash_input("VARIANT", norm, base_meta["genome_build"]),
+                    sequence_hash=IngestService._hash_input("VARIANT", norm, base_meta["genome_build"], base_meta.get("genetic_code", 0), base_meta.get("tissue_context", "")),
                     title=(custom_title or norm)[:200],
                     metadata=meta,
                 )
@@ -369,7 +395,7 @@ class IngestService:
             input_type="IDENTIFIER",
             sequence_type="UNKNOWN",
             normalized_input=normalized,
-            sequence_hash=IngestService._hash_input("IDENTIFIER", normalized, base_meta["genome_build"]),
+            sequence_hash=IngestService._hash_input("IDENTIFIER", normalized, base_meta["genome_build"], base_meta.get("genetic_code", 0), base_meta.get("tissue_context", "")),
             title=(custom_title or f"{id_type.replace('_', ' ').title()}: {normalized}")[:200],
             metadata=meta,
         )
@@ -378,7 +404,7 @@ class IngestService:
     def _parse_fasta(
         text: str, ext: str, input_mode: str, custom_title: str, base_meta: dict[str, Any]
     ) -> IngestPayload:
-        records = list(SeqIO.parse(io.StringIO(text), "fasta"))
+        records = list(itertools.islice(SeqIO.parse(io.StringIO(text), "fasta"), 11))
         if not records:
             raise ValidationError("Invalid FASTA format: no sequence records were found.")
 
@@ -393,6 +419,7 @@ class IngestService:
             "fasta_id": primary.id,
             "fasta_description": primary.description,
             "record_count": len(records),
+            "record_count_capped": len(records) > 10,
             "additional_headers": extra_headers,
         }
         input_type = "PROTEIN" if seq_type == "PROTEIN" else "FASTA"
@@ -400,7 +427,7 @@ class IngestService:
             input_type=input_type,
             sequence_type=seq_type,
             normalized_input=clean_seq,
-            sequence_hash=IngestService._hash_input(seq_type, clean_seq, base_meta["genome_build"]),
+            sequence_hash=IngestService._hash_input(seq_type, clean_seq, base_meta["genome_build"], base_meta.get("genetic_code", 0), base_meta.get("tissue_context", "")),
             title=title[:200],
             metadata=meta,
         )
@@ -421,7 +448,7 @@ class IngestService:
             input_type=input_type,
             sequence_type=seq_type,
             normalized_input=clean_seq,
-            sequence_hash=IngestService._hash_input(seq_type, clean_seq, base_meta["genome_build"]),
+            sequence_hash=IngestService._hash_input(seq_type, clean_seq, base_meta["genome_build"], base_meta.get("genetic_code", 0), base_meta.get("tissue_context", "")),
             title=title[:200],
             metadata=base_meta,
         )
@@ -443,6 +470,8 @@ class IngestService:
             clean_prot = cleaned.rstrip("*")
             if len(clean_prot) < 8:
                 raise ValidationError("Protein sequence must be at least 8 amino acids long.")
+            if len(clean_prot) > MAX_PROTEIN_AA:
+                raise ValidationError(f"Protein sequence exceeds maximum length of {MAX_PROTEIN_AA:,} amino acids.")
             return "PROTEIN", clean_prot
 
         # Explicit RNA mode
@@ -452,6 +481,8 @@ class IngestService:
                 raise ValidationError(f"Invalid RNA characters detected: {', '.join(bad[:6])}")
             if len(cleaned) < 15:
                 raise ValidationError("RNA sequence must be at least 15 nucleotides long.")
+            if len(cleaned) > MAX_DNA_NT:
+                raise ValidationError(f"RNA sequence exceeds maximum length of {MAX_DNA_NT:,} nucleotides.")
             return "RNA", cleaned.replace("U", "T")
 
         # Explicit DNA mode
@@ -463,6 +494,8 @@ class IngestService:
                 )
             if len(cleaned) < 15:
                 raise ValidationError("DNA sequence must be at least 15 nucleotides long.")
+            if len(cleaned) > MAX_DNA_NT:
+                raise ValidationError(f"DNA sequence exceeds maximum length of {MAX_DNA_NT:,} nucleotides.")
             return "DNA", cleaned
 
         # Auto-detection:
@@ -470,6 +503,8 @@ class IngestService:
         if "U" in chars and "T" not in chars and chars.issubset(RNA_IUPAC_CHARS):
             if len(cleaned) < 15:
                 raise ValidationError("RNA sequence must be at least 15 nucleotides long.")
+            if len(cleaned) > MAX_DNA_NT:
+                raise ValidationError(f"RNA sequence exceeds maximum length of {MAX_DNA_NT:,} nucleotides.")
             return "RNA", cleaned.replace("U", "T")
 
         # 2. Pure/IUPAC DNA (at least 85% A/C/G/T/N and all chars valid DNA IUPAC)
@@ -477,6 +512,8 @@ class IngestService:
         if chars.issubset(DNA_IUPAC_CHARS) and acgtn_fraction >= 0.85:
             if len(cleaned) < 15:
                 raise ValidationError("DNA sequence must be at least 15 nucleotides long.")
+            if len(cleaned) > MAX_DNA_NT:
+                raise ValidationError(f"DNA sequence exceeds maximum length of {MAX_DNA_NT:,} nucleotides.")
             return "DNA", cleaned
 
         # 3. Protein sequence (contains protein-only letters or low ACGTN ratio)
@@ -484,6 +521,8 @@ class IngestService:
             clean_prot = cleaned.rstrip("*")
             if len(clean_prot) < 8:
                 raise ValidationError("Protein sequence must be at least 8 amino acids long.")
+            if len(clean_prot) > MAX_PROTEIN_AA:
+                raise ValidationError(f"Protein sequence exceeds maximum length of {MAX_PROTEIN_AA:,} amino acids.")
             return "PROTEIN", clean_prot
 
         bad = sorted(chars - PROTEIN_CHARS)

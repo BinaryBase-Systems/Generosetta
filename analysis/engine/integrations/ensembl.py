@@ -1,10 +1,59 @@
 import logging
+import re
 import urllib.parse
 from typing import Any
 
 from analysis.engine.http_client import cached_get_json
 
 logger = logging.getLogger(__name__)
+
+RE_ENSEMBL_ID = re.compile(r"^ENS[A-Z]{0,4}[GTP]\d{8,}(?:\.\d+)?$", re.IGNORECASE)
+
+SPECIES_TAXON_MAP: dict[str, int] = {
+    "homo_sapiens": 9606,
+    "mus_musculus": 10090,
+    "rattus_norvegicus": 10116,
+    "danio_rerio": 7955,
+    "drosophila_melanogaster": 7227,
+    "caenorhabditis_elegans": 6239,
+    "saccharomyces_cerevisiae": 4932,
+    "gallus_gallus": 9031,
+    "sus_scrofa": 9823,
+    "bos_taurus": 9913,
+    "canis_lupus_familiaris": 9615,
+    "macaca_mulatta": 9544,
+    "pan_troglodytes": 9598,
+    "arabidopsis_thaliana": 3702,
+}
+
+
+def _safe_int(val: Any) -> int | None:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _species_to_organism(raw_species: str) -> str:
+    cleaned = (raw_species or "").strip()
+    if not cleaned:
+        return "Homo sapiens"
+    parts = cleaned.replace("_", " ").split()
+    if not parts:
+        return "Homo sapiens"
+    parts[0] = parts[0].capitalize()
+    for i in range(1, len(parts)):
+        parts[i] = parts[i].lower()
+    return " ".join(parts)
+
+
+def _species_to_url_slug(raw_species: str) -> str:
+    cleaned = (raw_species or "homo_sapiens").strip().replace(" ", "_")
+    if not cleaned:
+        return "Homo_sapiens"
+    return cleaned[0].upper() + cleaned[1:].lower()
 
 
 class EnsemblClient:
@@ -37,10 +86,14 @@ class EnsemblClient:
 
         base = EnsemblClient._base(genome_build)
         term = gene_or_id.strip()
-        if term.upper().startswith("ENS"):
-            url = f"{base}/lookup/id/{urllib.parse.quote(term.split('.')[0])}?expand=1;mane=1"
+        if RE_ENSEMBL_ID.match(term):
+            url = f"{base}/lookup/id/{urllib.parse.quote(term.split('.')[0], safe='')}?expand=1;mane=1"
         else:
-            url = f"{base}/lookup/symbol/{urllib.parse.quote(species)}/{urllib.parse.quote(term)}?expand=1;mane=1"
+            url = (
+                f"{base}/lookup/symbol/"
+                f"{urllib.parse.quote(species, safe='')}/"
+                f"{urllib.parse.quote(term, safe='')}?expand=1;mane=1"
+            )
 
         data = cached_get_json(url, timeout=12, cache_prefix="ensembl_lookup")
         if not isinstance(data, dict) or not data.get("id"):
@@ -62,14 +115,25 @@ class EnsemblClient:
             primary_tx = transcripts[0]
 
         chrom = str(data.get("seq_region_name", ""))
-        start = data.get("start")
-        end = data.get("end")
+        start = _safe_int(data.get("start"))
+        end = _safe_int(data.get("end"))
         strand = "+" if data.get("strand") == 1 else "-"
-        interval = f"chr{chrom}:{start}-{end}" if chrom and start and end else ""
+        interval = f"chr{chrom}:{start}-{end}" if chrom and start is not None and end is not None else ""
+
+        raw_species = str(data.get("species") or "").strip().lower()
+        if not raw_species:
+            raw_species = "homo_sapiens" if species.lower() in {"human", "homo_sapiens"} else species.lower().replace(" ", "_")
+        species_slug = _species_to_url_slug(raw_species)
+        organism_name = _species_to_organism(raw_species)
+        taxon_id = SPECIES_TAXON_MAP.get(raw_species)
+        ens_id = str(data.get("id", ""))
 
         return {
-            "ensembl_id": data.get("id", ""),
+            "ensembl_id": ens_id,
             "gene_symbol": data.get("display_name") or term,
+            "species": raw_species,
+            "organism": organism_name,
+            "taxon_id": taxon_id,
             "biotype": data.get("biotype", ""),
             "description": (data.get("description") or "").split("[")[0].strip(),
             "chromosome": f"chr{chrom}" if chrom and not chrom.startswith("chr") else chrom,
@@ -80,9 +144,39 @@ class EnsemblClient:
             "genome_build": genome_build,
             "canonical_transcript": (primary_tx or {}).get("id", ""),
             "exon_count": len((primary_tx or {}).get("Exon") or []),
-            "protein_length_aa": ((primary_tx or {}).get("Translation") or {}).get("length"),
-            "url": f"https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={data.get('id', '')}",
+            "protein_length_aa": _safe_int(((primary_tx or {}).get("Translation") or {}).get("length")),
+            "url": f"https://www.ensembl.org/{urllib.parse.quote(species_slug, safe='')}/Gene/Summary?g={urllib.parse.quote(ens_id, safe='')}",
         }
+
+    @staticmethod
+    def lookup_refseq_xref(
+        accession: str,
+        species: str = "human",
+        genome_build: str = "GRCh38",
+    ) -> dict[str, Any] | None:
+        if not accession:
+            return None
+        acc_no_ver = accession.strip().split(".")[0]
+        base = EnsemblClient._base(genome_build)
+        url = (
+            f"{base}/xrefs/symbol/"
+            f"{urllib.parse.quote(species, safe='')}/"
+            f"{urllib.parse.quote(acc_no_ver, safe='')}"
+        )
+        data = cached_get_json(url, timeout=12, cache_prefix="ensembl_xref")
+        if not isinstance(data, list) or not data:
+            return None
+
+        gene_hit = next((item for item in data if isinstance(item, dict) and item.get("type") == "gene" and item.get("id")), None)
+        target_id = (gene_hit or {}).get("id")
+        if not target_id:
+            for item in data:
+                if isinstance(item, dict) and item.get("id"):
+                    target_id = item["id"]
+                    break
+        if not target_id:
+            return None
+        return EnsemblClient.lookup_gene(str(target_id), species=species, genome_build=genome_build)
 
     @staticmethod
     def run_vep(
@@ -99,6 +193,7 @@ class EnsemblClient:
             return None
 
         base = EnsemblClient._base(genome_build)
+        species_q = urllib.parse.quote(species, safe="")
         url = ""
 
         if variant_obj.get("chrom") and variant_obj.get("pos") and variant_obj.get("ref") and variant_obj.get("alt"):
@@ -108,13 +203,17 @@ class EnsemblClient:
             alt = variant_obj["alt"].upper()
             end = pos + len(ref) - 1
             region = f"{chrom}:{pos}-{end}:1"
-            url = f"{base}/vep/{species}/region/{urllib.parse.quote(region)}/{urllib.parse.quote(alt)}?{EnsemblClient.VEP_QUERY}"
+            url = (
+                f"{base}/vep/{species_q}/region/"
+                f"{urllib.parse.quote(region, safe='')}/"
+                f"{urllib.parse.quote(alt, safe='')}?{EnsemblClient.VEP_QUERY}"
+            )
         elif variant_obj.get("rsid"):
-            rsid = variant_obj["rsid"]
-            url = f"{base}/vep/{species}/id/{urllib.parse.quote(rsid)}?{EnsemblClient.VEP_QUERY}"
+            rsid = str(variant_obj["rsid"]).strip()
+            url = f"{base}/vep/{species_q}/id/{urllib.parse.quote(rsid, safe='')}?{EnsemblClient.VEP_QUERY}"
         elif variant_obj.get("hgvs"):
-            hgvs = variant_obj["hgvs"]
-            url = f"{base}/vep/{species}/hgvs/{urllib.parse.quote(hgvs)}?{EnsemblClient.VEP_QUERY}"
+            hgvs = str(variant_obj["hgvs"]).strip()
+            url = f"{base}/vep/{species_q}/hgvs/{urllib.parse.quote(hgvs, safe='')}?{EnsemblClient.VEP_QUERY}"
         else:
             return None
 
@@ -140,19 +239,23 @@ class EnsemblClient:
             chosen = tcs[0]
 
         chrom = str(top.get("seq_region_name", ""))
-        start = top.get("start")
+        start = _safe_int(top.get("start"))
         allele_str = top.get("allele_string", "")
         vep_strand = top.get("strand")
         resolved_variant_str = ""
         ref_allele = ""
         alt_allele = ""
-        if chrom and start and "/" in allele_str:
+        if chrom and start is not None and "/" in allele_str:
             parts = allele_str.split("/")
             ref_allele = parts[0]
-            alt_allele = parts[1] if len(parts) > 1 else ""
+            chosen_var_allele = (chosen or {}).get("variant_allele")
+            if chosen_var_allele and chosen_var_allele in parts[1:]:
+                alt_allele = str(chosen_var_allele)
+            else:
+                alt_allele = parts[1] if len(parts) > 1 else ""
             if ref_allele != "-" and alt_allele and alt_allele != "-":
                 # Ensembl VEP HGVS lookups on minus-strand transcripts return reverse-strand alleles;
-                # normalize to canonical GRCh38 forward (+) strand for AlphaGenome & gnomAD.
+                # normalize to canonical forward (+) strand for AlphaGenome & gnomAD.
                 if vep_strand == -1:
                     comp = str.maketrans("ACGTNacgtn", "TGCANtgcan")
                     ref_allele = ref_allele.translate(comp)[::-1]
@@ -161,14 +264,16 @@ class EnsemblClient:
                 resolved_variant_str = f"{c_pref}:{start}:{ref_allele}>{alt_allele}"
 
         am_obj = (chosen or {}).get("alphamissense") or {}
-        am_score = am_obj.get("am_pathogenicity") or (chosen or {}).get("am_pathogenicity")
+        am_score = am_obj.get("am_pathogenicity")
+        if am_score is None:
+            am_score = (chosen or {}).get("am_pathogenicity")
         am_class = am_obj.get("am_class") or (chosen or {}).get("am_class")
 
         aa_pair = (chosen or {}).get("amino_acids", "")
         old_aa, new_aa = None, None
         if "/" in aa_pair:
             old_aa, new_aa = aa_pair.split("/", 1)
-        prot_pos = (chosen or {}).get("protein_start")
+        prot_pos = _safe_int((chosen or {}).get("protein_start"))
 
         # Extract rsID from colocated variants if available
         colocated_rsid = variant_obj.get("rsid", "")

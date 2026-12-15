@@ -10,6 +10,8 @@ from urllib3.util.retry import Retry
 
 logger = logging.getLogger(__name__)
 
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024  # 5 MB safety cap for upstream fetches
+
 DEFAULT_HEADERS = {
     "User-Agent": "GeneRosetta/2.0 (+https://generosetta.binarybase.systems; BinaryBase Systems)",
     "Accept": "application/json",
@@ -44,6 +46,29 @@ def _cache_key(prefix: str, url: str, params: Any = None, body: Any = None) -> s
     return f"gr:http:{prefix}:{digest}"
 
 
+def _read_bounded_bytes(resp: requests.Response, max_bytes: int = MAX_RESPONSE_BYTES) -> bytes:
+    """Streams response body up to max_bytes to prevent memory exhaustion on oversized payloads."""
+    content_length = resp.headers.get("Content-Length")
+    if content_length:
+        try:
+            if int(content_length) > max_bytes:
+                raise ValueError(f"Upstream response exceeds {max_bytes} byte limit ({content_length} bytes)")
+        except ValueError as exc:
+            if "exceeds" in str(exc):
+                raise
+
+    chunks: list[bytes] = []
+    total = 0
+    for chunk in resp.iter_content(chunk_size=65536):
+        if not chunk:
+            continue
+        total += len(chunk)
+        if total > max_bytes:
+            raise ValueError(f"Upstream response exceeded {max_bytes} byte limit during download")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def cached_get_json(
     url: str,
     params: dict[str, Any] | None = None,
@@ -51,6 +76,7 @@ def cached_get_json(
     timeout: int = 12,
     ttl: int = 21600,
     cache_prefix: str = "get",
+    max_bytes: int = MAX_RESPONSE_BYTES,
 ) -> Any | None:
     key = _cache_key(cache_prefix, url, params=params)
     cached = cache.get(key)
@@ -58,11 +84,12 @@ def cached_get_json(
         return cached
 
     try:
-        resp = _SESSION.get(url, params=params, headers=headers, timeout=timeout)
-        if resp.status_code == 404:
-            return None
-        resp.raise_for_status()
-        data = resp.json()
+        with _SESSION.get(url, params=params, headers=headers, timeout=timeout, stream=True) as resp:
+            if resp.status_code == 404:
+                return None
+            resp.raise_for_status()
+            raw = _read_bounded_bytes(resp, max_bytes=max_bytes)
+            data = json.loads(raw.decode(resp.encoding or "utf-8", errors="replace"))
         cache.set(key, data, timeout=ttl)
         return data
     except Exception as exc:
@@ -77,6 +104,7 @@ def cached_get_text(
     timeout: int = 15,
     ttl: int = 21600,
     cache_prefix: str = "text",
+    max_bytes: int = MAX_RESPONSE_BYTES,
 ) -> str | None:
     key = _cache_key(cache_prefix, url, params=params)
     cached = cache.get(key)
@@ -84,11 +112,12 @@ def cached_get_text(
         return cached
 
     try:
-        resp = _SESSION.get(url, params=params, headers=headers, timeout=timeout)
-        if resp.status_code == 404:
-            return None
-        resp.raise_for_status()
-        text = resp.text
+        with _SESSION.get(url, params=params, headers=headers, timeout=timeout, stream=True) as resp:
+            if resp.status_code == 404:
+                return None
+            resp.raise_for_status()
+            raw = _read_bounded_bytes(resp, max_bytes=max_bytes)
+            text = raw.decode(resp.encoding or "utf-8", errors="replace")
         cache.set(key, text, timeout=ttl)
         return text
     except Exception as exc:
@@ -103,6 +132,7 @@ def cached_post_json(
     timeout: int = 15,
     ttl: int = 43200,
     cache_prefix: str = "post",
+    max_bytes: int = MAX_RESPONSE_BYTES,
 ) -> Any | None:
     key = _cache_key(cache_prefix, url, body=json_body)
     cached = cache.get(key)
@@ -110,11 +140,12 @@ def cached_post_json(
         return cached
 
     try:
-        resp = _SESSION.post(url, json=json_body, headers=headers, timeout=timeout)
-        if resp.status_code == 404:
-            return None
-        resp.raise_for_status()
-        data = resp.json()
+        with _SESSION.post(url, json=json_body, headers=headers, timeout=timeout, stream=True) as resp:
+            if resp.status_code == 404:
+                return None
+            resp.raise_for_status()
+            raw = _read_bounded_bytes(resp, max_bytes=max_bytes)
+            data = json.loads(raw.decode(resp.encoding or "utf-8", errors="replace"))
         cache.set(key, data, timeout=ttl)
         return data
     except Exception as exc:
