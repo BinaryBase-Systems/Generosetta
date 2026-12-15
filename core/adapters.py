@@ -7,6 +7,7 @@ import logging
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+from allauth.socialaccount.providers.base import AuthProcess
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from rest_framework.authtoken.models import Token
@@ -68,6 +69,9 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):
 
     def pre_social_login(self, request, sociallogin) -> None:
         super().pre_social_login(request, sociallogin)
+
+        if sociallogin.state.get("process") == AuthProcess.CONNECT:
+            return
 
         auth_email = getattr(sociallogin, "_did_authenticate_by_email", None)
         user = getattr(sociallogin, "user", None)
