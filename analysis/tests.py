@@ -772,10 +772,13 @@ ENDMDL
 
     @patch("analysis.engine.integrations.ensembl.cached_get_json")
     def test_ensembl_species_ensa_and_multiallelic_vep(self, mock_get):
-        # ENSA gene must use /lookup/symbol/, not /lookup/id/
-        mock_get.return_value = {"id": "ENSG00000143420", "display_name": "ENSA", "species": "homo_sapiens", "seq_region_name": "1", "start": 150620000, "end": 150630000, "strand": 1}
+        # ENSA gene must use /lookup/symbol/, not /lookup/id/, and normalize Ensembl's "human" species to Homo sapiens (9606)
+        mock_get.return_value = {"id": "ENSG00000143420", "display_name": "ENSA", "species": "human", "seq_region_name": "1", "start": 150620000, "end": 150630000, "strand": 1}
         res_ensa = EnsemblClient.lookup_gene("ENSA")
         self.assertEqual(res_ensa["ensembl_id"], "ENSG00000143420")
+        self.assertEqual(res_ensa["organism"], "Homo sapiens")
+        self.assertEqual(res_ensa["taxon_id"], 9606)
+        self.assertIn("/Homo_sapiens/Gene/Summary", res_ensa["url"])
         self.assertIn("/lookup/symbol/", mock_get.call_args[0][0])
 
         # Non-human Ensembl ID preserves real species & organism

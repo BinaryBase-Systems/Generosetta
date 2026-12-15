@@ -121,8 +121,12 @@ class EnsemblClient:
         interval = f"chr{chrom}:{start}-{end}" if chrom and start is not None and end is not None else ""
 
         raw_species = str(data.get("species") or "").strip().lower()
-        if not raw_species:
-            raw_species = "homo_sapiens" if species.lower() in {"human", "homo_sapiens"} else species.lower().replace(" ", "_")
+        if raw_species in ("", "human"):
+            raw_species = (
+                "homo_sapiens"
+                if (raw_species == "human" or species.lower() in {"human", "homo_sapiens"})
+                else species.lower().replace(" ", "_")
+            )
         species_slug = _species_to_url_slug(raw_species)
         organism_name = _species_to_organism(raw_species)
         taxon_id = SPECIES_TAXON_MAP.get(raw_species)

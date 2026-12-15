@@ -1420,10 +1420,10 @@
                   </div>
                   ${bp.old_aa_name ? `
                   <div class="grid grid-cols-4 gap-2 text-center bg-slate-900/90 rounded-lg p-2.5 text-xs">
-                    <div><div class="text-slate-500 text-[10px]">Mass Δ</div><div class="font-mono font-bold text-white">${Number(bp.mass_delta) > 0 ? "+" : ""}${escapeHtml(bp.mass_delta)} Da</div></div>
-                    <div><div class="text-slate-500 text-[10px]">Charge Δ</div><div class="font-mono font-bold ${Number(bp.charge_delta) !== 0 ? "text-amber-300" : "text-white"}">${Number(bp.charge_delta) > 0 ? "+" : ""}${escapeHtml(bp.charge_delta)}</div></div>
-                    <div><div class="text-slate-500 text-[10px]">Hydro Δ</div><div class="font-mono font-bold text-sky-300">${Number(bp.hydropathy_delta) > 0 ? "+" : ""}${escapeHtml(bp.hydropathy_delta)}</div></div>
-                    <div><div class="text-slate-500 text-[10px]">BLOSUM62</div><div class="font-mono font-bold ${Number(bp.blosum62) < 0 ? "text-rose-300" : "text-emerald-300"}">${escapeHtml(bp.blosum62 ?? "-")}</div></div>
+                    <div><div class="text-slate-500 text-[10px]">Mass Δ</div><div class="font-mono font-bold text-white">${bp.mass_delta != null ? `${Number(bp.mass_delta) > 0 ? "+" : ""}${Number(bp.mass_delta)} Da` : "-"}</div></div>
+                    <div><div class="text-slate-500 text-[10px]">Charge Δ</div><div class="font-mono font-bold ${bp.charge_delta != null && Number(bp.charge_delta) !== 0 ? "text-amber-300" : "text-white"}">${bp.charge_delta != null ? `${Number(bp.charge_delta) > 0 ? "+" : ""}${Number(bp.charge_delta)}` : "-"}</div></div>
+                    <div><div class="text-slate-500 text-[10px]">Hydro Δ</div><div class="font-mono font-bold text-sky-300">${bp.hydropathy_delta != null ? `${Number(bp.hydropathy_delta) > 0 ? "+" : ""}${Number(bp.hydropathy_delta)}` : "-"}</div></div>
+                    <div><div class="text-slate-500 text-[10px]">BLOSUM62</div><div class="font-mono font-bold ${bp.blosum62 != null && Number(bp.blosum62) < 0 ? "text-rose-300" : "text-emerald-300"}">${bp.blosum62 != null ? escapeHtml(bp.blosum62) : "-"}</div></div>
                   </div>` : ""}
                   ${ctx.burial_class ? `
                   <div class="text-xs text-slate-300 bg-purple-950/30 border border-purple-500/30 rounded-lg p-2.5">
